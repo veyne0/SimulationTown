@@ -13,8 +13,8 @@ public class NPC_register {
 
     public static final Supplier<EntityType<NPC>> NPC =
             ENTITIES.register("npc", () -> EntityType.Builder
-                    .of(NPC::new, MobCategory.MISC)      // MISC: 不自然生成
-                    .sized(0.6f, 1.8f)                          // 碰撞箱 = 玩家大小
+                    .of(NPC::new, MobCategory.MISC)
+                    .sized(0.6f, 1.8f)
                     .clientTrackingRange(10)
                     .build("_npc"));
 }

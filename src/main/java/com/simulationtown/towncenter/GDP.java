@@ -51,7 +51,7 @@ public class GDP {
                     for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
                         int ld =player.getData(SimulationTown.LAST_DAY);
                         if(player.getData(SimulationTown.TOWN_CENTER)==null) continue;
-                        if (currentDay < ld) {                       // /time set 回拨: 天数变小 → 重置基线, 本轮跳过
+                        if (currentDay < ld) {
                             player.setData(SimulationTown.LAST_DAY, -1);
                             continue;
                         }

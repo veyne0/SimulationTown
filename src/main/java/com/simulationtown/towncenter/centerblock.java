@@ -45,7 +45,7 @@ public class centerblock extends Block implements BlockUIMenuType.BlockUI, Entit
                 if (be.getUUID().equals(player.getUUID()) && pos.equals(player.getData(SimulationTown.TOWN_CENTER))) {
                     BlockUIMenuType.openUI((ServerPlayer) player, pos);
                 } else {
-                    player.displayClientMessage(Component.literal("你已经有小镇了"), true);
+                    player.displayClientMessage(Component.literal("这个小镇不是你的"), true);
 
                 }
 

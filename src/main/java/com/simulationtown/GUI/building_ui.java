@@ -5,6 +5,7 @@ import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.BindableUIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
@@ -185,9 +186,14 @@ public final class building_ui {
 
         UIElement buttons = new UIElement();
         buttons.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(6).height(18));
-        buttons.addChildren(btnShow, btnDemolish, btnHire);
+        buttons.addChildren(btnShow, btnDemolish);
 
         root.addChildren(title, buildName, state, completion, builder, employ, boxLabel);
+
+        // 完工后才显示的区域: 显示范围/拆除行 + 分类专属按钮行.
+        // 未完工时整个区域隐藏, 界面只留"雇佣建造" (显隐由 BuildFlag 值同步驱动).
+        UIElement finishedArea = new UIElement();
+        finishedArea.layout(l -> l.flexDirection(FlexDirection.COLUMN).gapAll(6));
 
         // 工业/农业专属: 显示当前工作范围 (NPC 活动区域, 设置工作范围界面写入)
         if ("工业".equals(categoryName) || "农业".equals(categoryName)) {
@@ -206,10 +212,18 @@ public final class building_ui {
                 }
                 return Component.literal("工作范围：" + a.toShortString() + " ~ " + b.toShortString());
             }).build());
-            root.addChild(workRange);
+            finishedArea.addChild(workRange);
         }
 
         root.addChild(buttons);
+
+        // 雇佣建造 (未完工时唯一显示的按钮; 完工后隐藏, 由 BuildFlag 切换)
+        UIElement hireRow = new UIElement();
+        hireRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18));
+        hireRow.addChildren(btnHire);
+        root.addChild(hireRow);
+
+        root.addChild(finishedArea);
 
         // 特殊建筑专属: 雇佣店员 (杂货铺这类 SHOPER 建筑, 盖完/换人都能直接雇, 不用再走盖楼流程)
         if ("特殊".equals(categoryName)) {
@@ -243,7 +257,7 @@ public final class building_ui {
             UIElement shopRow = new UIElement();
             shopRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18).gapAll(6));
             shopRow.addChildren(btnShopkeeper, fireButton(holder, be, data));
-            root.addChild(shopRow);
+            finishedArea.addChild(shopRow);
         }
 
         // 住宅专属: 分配住宅 (把无家/暂住镇中心的 NPC 安置进这栋空房)
@@ -268,7 +282,7 @@ public final class building_ui {
             UIElement homeRow = new UIElement();
             homeRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18));
             homeRow.addChildren(btnHome);
-            root.addChild(homeRow);
+            finishedArea.addChild(homeRow);
         }
 
         // 工业/农业专属: 设置工作范围 + 雇佣工人 (建造工与工人分离, 盖完后单独上岗)
@@ -313,12 +327,53 @@ public final class building_ui {
             UIElement workRow = new UIElement();
             workRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18).gapAll(6));
             workRow.addChildren(btnWork, btnWorker, fireButton(holder, be, data));
-            root.addChild(workRow);
+            finishedArea.addChild(workRow);
         }
+
+        // ==================== 完工状态 → 显隐切换 ====================
+        // 客户端 BE 的建筑数据没有同步通道 (控件树两端各自 build), 显隐不能在 create() 里写死;
+        // 走值同步: 服务端把 isBuildFinished 交给 BuildFlag, 客户端收到后切换.
+        // 打开瞬间先用客户端本地状态猜初始显隐 (一般正确; 过期时服务端首个同步包纠正).
+        boolean finishedGuess = data != null && data.isBuildFinished();
+        buttons.setVisible(finishedGuess);
+        hireRow.setVisible(!finishedGuess);
+        finishedArea.setVisible(finishedGuess);
+
+        BuildFlag buildFlag = new BuildFlag();
+        buildFlag.setVisible(false);
+        buildFlag.bind(DataBindingBuilder.boolS2C(() ->
+                data != null && data.isBuildFinished())
+            .onRemoteSyncReceived(v -> {
+                buttons.setVisible(v);
+                hireRow.setVisible(!v);
+                finishedArea.setVisible(v);
+            })
+            .build());
+        root.addChild(buildFlag);
 
         return ModularUI.of(
                 UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)),
                 holder.player);
+    }
+
+    /**
+     * 布尔值同步载体: 服务端把 isBuildFinished 同步给客户端 (onRemoteSyncReceived 钩子切显隐).
+     * 自身不可见也不渲染, 只是让 boolS2C 绑定有地方挂 (SyncValue 必须寄宿在一个元素上才进同步管线).
+     */
+    private static final class BuildFlag extends BindableUIElement<Boolean> {
+        private Boolean value;
+
+        @Override
+        public Boolean getValue() {
+            return value;
+        }
+
+        @Override
+        public BindableUIElement<Boolean> setValue(Boolean v, boolean notify) {
+            value = v;
+            if (notify) notifyListeners();
+            return this;
+        }
     }
 
     /**
@@ -571,7 +626,7 @@ public final class building_ui {
                 npc.qingli_guanliblock_pos();      // 清管理方块绑定 (工作范围不再认他)
                 npc.shopBuildingId = null;         // 清商店货架绑定
             }
-            writeEmploy(be, null);                 // 建筑登记清空 (建造者栏一起清)
+            writeEmploy(be, null, false);          // 只清雇佣栏; 建造者是历史记录, 不动
             sp.sendSystemMessage(Component.literal(
                     name + " 已解雇").withStyle(ChatFormatting.YELLOW));
         });
