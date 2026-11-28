@@ -6,11 +6,13 @@ import com.buildlib.api.BuildingFinishedEvent;
 import com.simulationtown.Agriculture.agriculture_block_entity;
 import com.simulationtown.SimulationTown;
 
+import com.simulationtown.block;
 import com.simulationtown.building.BuildingData;
 import com.simulationtown.building.build_bind;
 import com.simulationtown.industry.industry_block_entity;
 import com.simulationtown.residence.residence_block_entity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -109,6 +111,13 @@ public class listen_event {
                ce.GDP_manager.put(e.getManagerPos(),abe.a_GDP);
            }
 
+        }
+    }
+    @SubscribeEvent
+    public static void onBlockBreak(BlockEvent.BreakEvent event){
+        if(event.getState().is(block.TOWN_CENTER_BLOCK.get())){
+            event.setCanceled(true);
+            event.getPlayer().displayClientMessage(Component.literal("请使用放弃小镇来拆除小镇"),true);
         }
     }
 
