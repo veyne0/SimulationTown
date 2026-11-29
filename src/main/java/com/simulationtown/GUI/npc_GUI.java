@@ -8,7 +8,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
-import com.buildlib.api.NpcBuildApi;
+import com.simulationtown.buildlib.api.NpcBuildApi;
 import com.simulationtown.NPC.NPC;
 import com.simulationtown.SimulationTown;
 import dev.vfyjxf.taffy.style.FlexDirection;

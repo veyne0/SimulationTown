@@ -9,7 +9,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.ChatFormatting;
@@ -23,6 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import com.simulationtown.Agriculture.agriculture_block_entity;
 import com.simulationtown.industry.industry_block_entity;
+import com.simulationtown.tool.tool_;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -32,15 +32,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 工作范围设置的二级界面: building_ui 点「设置工作范围」跳到这里 (工业/农业管理方块),
- * 填两个点坐标 → 「保存」写进管理方块的 work_pos, NPC 的工作范围就是这两点围出的长方体.
+ * 工作范围设置的二级界面: building_ui 点「设置工作范围」跳到这里 (工业/农业管理方块).
  *
- * <p>输入方式: 手持木棍 左键/右键 方块, 聊天栏会显示坐标 (tool_ 的选点), 照着填进
- * 两个点的 X/Y/Z 输入框 (共 6 个, 数字模式 ±30,000,000 含负坐标)。</p>
+ * <p>流程: 点「开始选区」→ 界面自动关闭, 玩家在世界里 左键=第一个点 / 右键=第二个点
+ * ({@link tool_} 的选区模式拦截, 聊天栏实时提示) → 选完重新打开本界面点「保存」,
+ * 服务端读 {@link tool_#pos1}/{@link tool_#pos2} 写进管理方块的 work_pos,
+ * NPC 的工作范围就是这两点围出的长方体.</p>
  *
- * <p>会话来自 {@link #SESSIONS} (服务端, 点入口按钮时写入管理方块坐标);
- * 输入内容经 LDLib2 的 stringC2S 绑定同步到服务端 ({@link #INPUT}),
- * 模式与 buildlib_config_gui 的加钱输入框一致。</p>
+ * <p>会话来自 {@link #SESSIONS} (服务端, 点入口按钮时写入管理方块坐标)。</p>
  */
 @EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
 public class work_range_ui {
@@ -50,8 +49,6 @@ public class work_range_ui {
 
     /** 会话: playerUuid → 管理方块坐标 (building_ui 入口按钮写入) */
     public static final Map<UUID, BlockPos> SESSIONS = new ConcurrentHashMap<>();
-    /** 输入中的两点: playerUuid → [x1,y1,z1,x2,y2,z2] (6 个 TextField C2S 绑定写入, 服务端读) */
-    private static final Map<UUID, String[]> INPUT = new ConcurrentHashMap<>();
     /** 操作反馈 (界面底部一行): playerUuid → 文本 */
     private static final Map<UUID, Component> FEEDBACK = new ConcurrentHashMap<>();
 
@@ -63,7 +60,6 @@ public class work_range_ui {
     /** building_ui 调: 记下管理方块坐标并打开本界面 */
     public static void open(ServerPlayer sp, BlockPos managerPos) {
         SESSIONS.put(sp.getUUID(), managerPos);
-        INPUT.remove(sp.getUUID());
         FEEDBACK.remove(sp.getUUID());
         PlayerUIMenuType.openUI(sp, UI_ID);
     }
@@ -105,29 +101,13 @@ public class work_range_ui {
         FEEDBACK.put(player.getUUID(), msg);
     }
 
-    /** 解析单个坐标轴: 非空白整数才算成功 (TextField 是数字模式, 但仍校验兜底) */
-    private static Integer parseAxis(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        try {
-            return Integer.parseInt(raw.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    /** 解析一个点的三个轴, 任一缺失返回 null */
-    private static BlockPos parsePoint(String[] in, int base) {
-        Integer x = parseAxis(in[base]), y = parseAxis(in[base + 1]), z = parseAxis(in[base + 2]);
-        return (x == null || y == null || z == null) ? null : new BlockPos(x, y, z);
-    }
-
     // ==================== 界面 ====================
 
     private static ModularUI build(Player player) {
         UIElement root = new UIElement();
         root.addClass("panel_bg");
         root.layout(l -> l.flexDirection(FlexDirection.COLUMN)
-                .width(232).height(154).paddingAll(8).gapAll(3));
+                .width(232).height(126).paddingAll(8).gapAll(3));
 
         // 标题
         Label title = new Label();
@@ -140,6 +120,11 @@ public class work_range_ui {
         Label status = new Label();
         status.layout(l -> l.height(11));
         status.bind(DataBindingBuilder.componentS2C(() -> {
+            // 选区暂存两点齐了但还没保存 → 优先提示这一状态
+            UUID id = player.getUUID();
+            if (tool_.pos1.containsKey(id) && tool_.pos2.containsKey(id)) {
+                return Component.literal("已选好两点，点「保存」生效").withStyle(ChatFormatting.YELLOW);
+            }
             BlockPos[] pts = currentPoints(player);
             if (pts[0] == null || pts[1] == null) {
                 return Component.literal("当前范围：未设置").withStyle(ChatFormatting.GRAY);
@@ -160,31 +145,30 @@ public class work_range_ui {
         }).build());
         root.addChild(hidden);
 
-        // 坐标轴表头: 与下方输入框对齐 (每个 flexGrow(1) 跟字段同宽)
-        UIElement header = new UIElement();
-        header.layout(l -> l.flexDirection(FlexDirection.ROW).height(11).gapAll(3));
-        Label axisPad = new Label();
-        axisPad.layout(l -> l.width(30).height(11));
-        header.addChild(axisPad);
-        for (String axis : new String[]{"X", "Y", "Z"}) {
-            Label axisLabel = new Label();
-            axisLabel.layout(l -> l.flexGrow(1).height(11));
-            String a = axis;
-            axisLabel.bind(DataBindingBuilder.componentS2C(() ->
-                    Component.literal(a).withStyle(ChatFormatting.GRAY)).build());
-            header.addChild(axisLabel);
-        }
-        root.addChild(header);
+        // 选区按钮行: 进入 tool_ 的选区模式, 自动关界面让玩家回世界点两个角
+        UIElement selectRow = new UIElement();
+        selectRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18));
+        root.addChild(selectRow);
 
-        // 点1 / 点2 输入行 (每点 x/y/z 三个输入框)
-        root.addChild(pointRow(player, 0, "点1"));
-        root.addChild(pointRow(player, 3, "点2"));
+        Button btnSelect = new Button();
+        btnSelect.setText("开始选区");
+        btnSelect.layout(l -> l.width(232 - 16).height(18));
+        btnSelect.setOnServerClick(e -> {
+            if (!(player instanceof ServerPlayer sp)) return;
+            tool_.start_xuanqu(sp.getUUID());
+            FEEDBACK.remove(sp.getUUID());
+            sp.displayClientMessage(Component.literal(
+                    "已进入选区模式：左键 = 第一个点，右键 = 第二个点；选完重新打开本界面点「保存」")
+                    .withStyle(ChatFormatting.GREEN), false);
+            sp.closeContainer();   // 界面开着点不了方块, 直接帮玩家关掉
+        });
+        selectRow.addChild(btnSelect);
 
-        // 提示: 木棍取坐标
+        // 提示: 选区流程
         Label hint = new Label();
         hint.layout(l -> l.height(11));
         hint.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
-                "手持木棍左/右键方块，聊天栏会显示坐标")
+                "左键选第一个点，右键选第二个点，选完回来点保存")
                 .withStyle(ChatFormatting.GRAY)).build());
         root.addChild(hint);
 
@@ -206,26 +190,27 @@ public class work_range_ui {
         btnSave.layout(l -> l.width(50).height(18));
         btnSave.setOnServerClick(e -> {
             if (!(player instanceof ServerPlayer sp)) return;
-            BlockPos pos = SESSIONS.get(sp.getUUID());
+            UUID id = sp.getUUID();
+            BlockPos pos = SESSIONS.get(id);
             if (pos == null || !(sp.level() instanceof ServerLevel level)) {
                 feedback(sp, Component.literal("没有待设置的建筑，从建筑界面重新进入")
                         .withStyle(ChatFormatting.RED));
                 return;
             }
-            String[] in = INPUT.get(sp.getUUID());
-            BlockPos p1 = in == null ? null : parsePoint(in, 0);
-            BlockPos p2 = in == null ? null : parsePoint(in, 3);
-            if (p1 == null || p2 == null) {
-                feedback(sp, Component.literal("两个点的 X/Y/Z 都要填")
+            // 选区优先: tool_ 的暂存两点齐了就直接写进管理方块 (set_pos 内部自带防护并清理)
+            boolean has1 = tool_.pos1.containsKey(id), has2 = tool_.pos2.containsKey(id);
+            if (!has1 && !has2) {
+                feedback(sp, Component.literal("还没选区：点「开始选区」，左键/右键各选一个角")
                         .withStyle(ChatFormatting.RED));
                 return;
             }
-            if (writePoints(level, pos, p1, p2)) {
-                FEEDBACK.remove(sp.getUUID());   // 状态行会立刻显示新范围, 不用重复提示
-            } else {
-                feedback(sp, Component.literal("管理方块不见了，重新打开建筑界面")
+            if (!has1 || !has2) {
+                feedback(sp, Component.literal("还差一个点：点「开始选区」重新选")
                         .withStyle(ChatFormatting.RED));
+                return;
             }
+            tool_.set_pos(level, pos, id, sp);
+            feedback(sp, Component.literal("已保存").withStyle(ChatFormatting.GREEN));
         });
         footer.addChild(btnSave);
 
@@ -286,34 +271,6 @@ public class work_range_ui {
         return ModularUI.of(
                 UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)),
                 player);
-    }
-
-    /** 一行输入: 「点N」标签 + x/y/z 三个数字输入框 (C2S 绑定写进 INPUT[base..base+2]) */
-    private static UIElement pointRow(Player player, int base, String name) {
-        UIElement row = new UIElement();
-        row.layout(l -> l.flexDirection(FlexDirection.ROW).height(16).gapAll(3)
-                .alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER));
-
-        Label label = new Label();
-        label.layout(l -> l.width(30).height(13));
-        label.bind(DataBindingBuilder.componentS2C(() ->
-                Component.literal(name)).build());
-        row.addChild(label);
-
-        for (int i = 0; i < 3; i++) {
-            final int idx = base + i;
-            TextField field = new TextField();
-            field.layout(l -> l.flexGrow(1).height(16));
-            // 数字模式, 范围 ±30,000,000 (含负坐标)
-            field.setNumbersOnlyInt(-30_000_000, 30_000_000);
-            field.bind(DataBindingBuilder.stringC2S(v -> {
-                if (player == null) return;
-                String[] in = INPUT.computeIfAbsent(player.getUUID(), k -> new String[6]);
-                in[idx] = v;
-            }).build());
-            row.addChild(field);
-        }
-        return row;
     }
 
     // ------------------------------------------------------------------ 工厂

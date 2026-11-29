@@ -89,7 +89,7 @@ public final class build_block_GUI {
             if (p == null) continue;
             Meta meta = metaOf(p);
             // 价格在伴生 json（"cost" 字段），没有 = 0 免费。json 小，rebuild 本身有 2 秒缓存
-            double cost = com.buildlib.api.NpcBuildApi.costFor(bi.category() + "/" + bi.name());
+            double cost = com.simulationtown.buildlib.api.NpcBuildApi.costFor(bi.category() + "/" + bi.name());
             out.add(new Entry(bi.category(), bi.name(), p.toString(), meta.size(), meta.blocks(), cost));
         }
         entries = out;

@@ -98,8 +98,8 @@ public final class centerblock_GUI {
             // （放镇中心时没命名 → PopulationManager 当时不发，等这里解除门槛）
             if (sp.level() instanceof net.minecraft.server.level.ServerLevel sl) {
                 // 首次命名（初始化标记还没打上）才发启动资金，改名重复点不会重复发
-                boolean firstTime = !com.buildlib.population.PopulationManager.isInitialized(sl, holder.pos);
-                com.buildlib.population.PopulationManager.markTownInitialized(sl, holder.pos);
+                boolean firstTime = !com.simulationtown.buildlib.population.PopulationManager.isInitialized(sl, holder.pos);
+                com.simulationtown.buildlib.population.PopulationManager.markTownInitialized(sl, holder.pos);
                 if (firstTime) {
                     String msg = center.add_jingji(sp);
                     if (!msg.isEmpty()) {
@@ -249,7 +249,7 @@ public final class centerblock_GUI {
             String msg = center.qingli(sp);
             if ("已放弃小镇".equals(msg)) {
                 if (sp.level() instanceof net.minecraft.server.level.ServerLevel sl) {
-                    com.buildlib.population.PopulationManager.clearTown(sl, holder.pos);
+                    com.simulationtown.buildlib.population.PopulationManager.clearTown(sl, holder.pos);
                 }
                 sp.closeContainer();                       // 界面正盯着这个方块，先关掉
                 sp.level().removeBlock(holder.pos, false); // 再删方块，不掉落物品

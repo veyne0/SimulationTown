@@ -19,7 +19,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import com.buildlib.api.BuildLibApi;
-import com.buildlib.api.NpcBuildApi;
+import com.simulationtown.buildlib.api.NpcBuildApi;
 import com.simulationtown.NPC.NPC;
 import com.simulationtown.SimulationTown;
 import com.simulationtown.building.BuildingData;
