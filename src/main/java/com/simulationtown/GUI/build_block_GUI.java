@@ -338,6 +338,7 @@ public final class build_block_GUI {
         content.addChild(footer);
 
         root.addChildren(sidebar, content);
+        GuiTheme.apply(root);
         return ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)), holder.player);
     }
 }

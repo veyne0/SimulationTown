@@ -351,6 +351,7 @@ public final class building_ui {
             .build());
         root.addChild(buildFlag);
 
+        GuiTheme.apply(root);
         return ModularUI.of(
                 UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)),
                 holder.player);
@@ -403,7 +404,7 @@ public final class building_ui {
 
     public static final Map<UUID, HireSession> HIRE_SESSIONS = new HashMap<>();
 
-    /** 玩家名单里"在场且没有进行中建造任务"的 NPC 名字（按名单顺序）。 */
+    /** 玩家名单里"在场且空闲"的 NPC 名单（按名单顺序）：没在盖楼 + 没有任何职业才算空闲。 */
     public static List<String> idleNpcs(ServerPlayer sp, ServerLevel level) {
         List<String> out = new ArrayList<>();
         List<String> names = centerBlockEntity.get_all_NPC_name(sp);
@@ -411,11 +412,21 @@ public final class building_ui {
         for (String n : names) {
             UUID uuid = centerBlockEntity.get_all_NPC_uuid(sp, n);
             if (uuid == null) continue;
-            if (level.getEntity(uuid) instanceof NPC npc && NpcBuildApi.progress(npc) < 0) {
+            if (level.getEntity(uuid) instanceof NPC npc
+                    && NpcBuildApi.progress(npc) < 0
+                    && (npc.job == null || npc.job.isEmpty())) {
                 out.add(n);
             }
         }
         return out;
+    }
+
+    /** 有职业的 NPC 不能被雇佣（建造/工人/店员都一样），返回提示文案；无职业返回 null。 */
+    private static String jobBlockReason(NPC npc) {
+        if (npc.job != null && !npc.job.isEmpty()) {
+            return "「" + npc.getName().getString() + "」已经有职业（" + npc.job + "），先解雇他才能改雇";
+        }
+        return null;
     }
 
     /** 玩家名单里无家可归的 NPC：NPC_home 为空，或暂住镇中心（家被拆后的安置点）。 */
@@ -479,6 +490,11 @@ public final class building_ui {
                     "「" + name + "」正忙，换一个吧").withStyle(ChatFormatting.RED));
             return false;
         }
+        String jobBlock = jobBlockReason(npc);
+        if (jobBlock != null) {
+            sp.sendSystemMessage(Component.literal(jobBlock).withStyle(ChatFormatting.RED));
+            return false;
+        }
         // 建造资金在"预览点建造"那一步已经付过 (BuildStructurePayload 校验+扣钱), 这里不再收费
         if (NpcBuildApi.startBuild(npc, data, level, sp.getUUID()) == null) {
             sp.sendSystemMessage(Component.literal(
@@ -518,6 +534,11 @@ public final class building_ui {
         if (NpcBuildApi.progress(npc) >= 0) {
             sp.sendSystemMessage(Component.literal(
                     "「" + name + "」正忙着盖楼，换一个吧").withStyle(ChatFormatting.RED));
+            return false;
+        }
+        String shopBlock = jobBlockReason(npc);
+        if (shopBlock != null) {
+            sp.sendSystemMessage(Component.literal(shopBlock).withStyle(ChatFormatting.RED));
             return false;
         }
         String id = data.getBuildingId();
@@ -563,6 +584,11 @@ public final class building_ui {
         if (NpcBuildApi.progress(npc) >= 0) {
             sp.sendSystemMessage(Component.literal(
                     "「" + name + "」正忙着盖楼，换一个吧").withStyle(ChatFormatting.RED));
+            return false;
+        }
+        String workerBlock = jobBlockReason(npc);
+        if (workerBlock != null) {
+            sp.sendSystemMessage(Component.literal(workerBlock).withStyle(ChatFormatting.RED));
             return false;
         }
         String id = data.getBuildingId();

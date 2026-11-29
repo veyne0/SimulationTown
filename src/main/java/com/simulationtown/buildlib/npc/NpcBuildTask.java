@@ -22,6 +22,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -174,6 +175,13 @@ public final class NpcBuildTask {
         // 临时职业: 无业 NPC 开工 → Builder (建造完成/取消时设回"无");
         // 有正式职业的 (json job, 如 SHOPER) 不动, 盖完自己的店还要开店
         if (npc.job == null || npc.job.isEmpty()) npc.set_job("Builder");
+        // 建造中标志: 闲逛/张望等杂项 Goal 看到它就让路 (registerGoals 里的包装判断),
+        // 不然 RandomStrollGoal 会时不时把正在盖楼的 NPC 拽走, 和任务导航打架.
+        // 走 NPC.set_npc_state: 字段 + watcher (客户端可见那份) 一起更新
+        npc.set_npc_state("建造中");
+        // 雇佣即传送: 直接把 NPC 摆到工地中心, 免去长途跋涉 (断点续建重联时 NPC 本来就在工地, 无感)
+        npc.teleportTo(task.siteCenter.getX() + 0.5, task.siteCenter.getY(), task.siteCenter.getZ() + 0.5);
+        npc.getNavigation().stop();
         BuildLib.LOGGER.info("[NPC任务] NPC {} 领取建筑 \"{}\" ({} 块, 旋转 {}, 起点 {}, 续建 {})",
             npc.getName().getString(), id, blocks.size(), building.getRotationSteps(),
             task.origin.toShortString(), task.index);
@@ -224,12 +232,15 @@ public final class NpcBuildTask {
         }
     }
 
-    /** 任务结束 (完成/取消) 后: 临时 Builder 设回"无"; 有正式职业 (json job, 如 SHOPER) 的保留 */
+    /** 任务结束 (完成/取消) 后: 解除"建造中"标志; 临时 Builder 设回"无"; 有正式职业 (json job, 如 SHOPER) 的保留 */
     private void restoreJobIfTemporary() {
-        String formal = NpcBuildApi.jobFor(building.getBuildingId());
-        if (formal != null && !formal.isEmpty()) return;
-        if (level.getEntity(npcUuid) instanceof NPC npc && "Builder".equals(npc.job)) {
-            npc.unemploy_NPC();
+        if (level.getEntity(npcUuid) instanceof NPC npc) {
+            npc.set_npc_state(null);   // 任务结束, 解除建造中 (闲逛 Goal 恢复正常, watcher 同步回"空闲")
+            String formal = NpcBuildApi.jobFor(building.getBuildingId());
+            if (formal != null && !formal.isEmpty()) return;
+            if ("Builder".equals(npc.job)) {
+                npc.unemploy_NPC();
+            }
         }
     }
 
@@ -270,8 +281,8 @@ public final class NpcBuildTask {
             String group;
             Item icon;
             if (cls != null) {
-                key = "#" + cls.label();       // 类需求按类聚合
-                group = cls.label();
+                key = "#" + cls.label;        // 类需求按类聚合
+                group = cls.label;
                 icon = firstItemOf(cls);
             } else {
                 key = item.toString();
@@ -287,10 +298,10 @@ public final class NpcBuildTask {
         return sorted;
     }
 
-    /** 类需求的代表物品 (tag 里第一个, 图标用); tag 空返回橡木木板兜底 */
+    /** 类需求的代表物品 (类内第一个物品, 图标用); 类空返回橡木木板兜底 */
     private static Item firstItemOf(MatClass cls) {
-        for (var holder : net.minecraft.core.registries.BuiltInRegistries.ITEM.getTagOrEmpty(cls.items())) {
-            return holder.value();
+        for (Item it : cls.items()) {
+            return it;
         }
         return net.minecraft.world.item.Items.OAK_PLANKS;
     }
@@ -337,6 +348,18 @@ public final class NpcBuildTask {
 
     private static int boundsSyncTimer = 0;   // 未完工范围线框的推送计时 (每 20 tick)
     private static boolean boundsWasEmpty = true;
+
+    /**
+     * 服务器关闭时清空内存任务表.
+     * 单机"退到标题再重进世界"是同一个 JVM, 静态 TASKS 不清的话,
+     * 残留的僵尸任务 (引用已关闭的 level/实体) 会让 NpcTaskStorage 的重联扫描
+     * 看到"活任务已存在"而一直跳过 — 断点续建永远无法恢复.
+     * 任务的重新挂载由 NpcTaskStorage 重联流程负责.
+     */
+    @SubscribeEvent
+    public static void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent e) {
+        TASKS.clear();
+    }
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post e) {
@@ -408,6 +431,11 @@ public final class NpcBuildTask {
         }
 
         // --- 放置阶段: 按配置节奏放块 (含扣料) ---
+        // 施工动作: 到场后持续摆臂 (每 6 tick = 一个完整挥手周期), 停工等料时也保留,
+        // 表示"在岗施工" — 只在放块瞬间挥一下的话, 快节奏放块动画不停重置, 看不出动作
+        if (index < blocks.size() && npc.tickCount % 6 == 0) {
+            npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        }
         if (--cooldown > 0) return;
         cooldown = placeInterval();
         for (int i = 0, n = blocksPerTick(); i < n; i++) {
@@ -571,6 +599,14 @@ public final class NpcBuildTask {
         // 泥土 / 滴水石块
         net.minecraft.world.level.block.Blocks.DIRT,
         net.minecraft.world.level.block.Blocks.DRIPSTONE_BLOCK,
+        // 泥砖系 (小屋常用)
+        net.minecraft.world.level.block.Blocks.MUD_BRICKS,
+        net.minecraft.world.level.block.Blocks.MUD_BRICK_STAIRS,
+        net.minecraft.world.level.block.Blocks.MUD_BRICK_SLAB,
+        net.minecraft.world.level.block.Blocks.MUD_BRICK_WALL,
+        net.minecraft.world.level.block.Blocks.PACKED_MUD,
+        // 装饰五金
+        net.minecraft.world.level.block.Blocks.IRON_BARS,
         // 石英系
         net.minecraft.world.level.block.Blocks.QUARTZ_BLOCK,
         net.minecraft.world.level.block.Blocks.QUARTZ_PILLAR,
@@ -625,23 +661,184 @@ public final class NpcBuildTask {
     );
 
     /**
-     * 可互换材料类: 需求按方块 tag 归类, 扣料时 NPC 背包里该 item tag 下的任意变体都能扣 —
+     * 可互换材料类: 需求按方块 tag/集合归类, 扣料时 NPC 背包里该类下任意变体都能扣 —
      * 建筑要"木板"时, 橡木/云杉/丛林木板随到随用. 缺料提示也按类报 ("木板...任意一种").
+     * 物品侧支持三种定义: item tag / 显式集合 / 从方块集合推导 (原版无对应 item tag 时).
+     * 方块侧支持: block tag (可带排除 tag) / 显式集合.
+     * tag 与注册表都惰性解析, 首次访问时才读 (类加载发生在 mod 构造期, 那时 tag 尚未绑定).
      */
-    private record MatClass(String label, TagKey<Block> blocks, TagKey<Item> items) {
-        boolean matchState(BlockState s) { return s.is(blocks); }
-        boolean matchItem(ItemStack st) { return st.is(items); }
+    private static final class MatClass {
+        final String label;
+        final TagKey<Block> blockTag;      // 方块侧: tag (可带 excludeTag) ...
+        final TagKey<Block> excludeTag;    //       ... 排除的子 tag (通用 STAIRS/SLABS 排除木系用)
+        final Set<Block> blockSet;         //       ... 或显式集合 (二选一)
+        final TagKey<Item> itemTag;        // 物品侧: tag, 无则从方块侧推导
+        private Set<Block> blocksCache;
+        private Set<Item> itemsCache;
+
+        MatClass(String label, TagKey<Block> blockTag, TagKey<Block> excludeTag,
+                 Set<Block> blockSet, TagKey<Item> itemTag) {
+            this.label = label;
+            this.blockTag = blockTag;
+            this.excludeTag = excludeTag;
+            this.blockSet = blockSet;
+            this.itemTag = itemTag;
+        }
+
+        boolean matchState(BlockState s) {
+            if (blockSet != null) return blockSet.contains(s.getBlock());
+            return s.is(blockTag) && (excludeTag == null || !s.is(excludeTag));
+        }
+
+        boolean matchItem(ItemStack st) {
+            return items().contains(st.getItem());
+        }
+
+        /** 方块集合: 显式集合, 或 block tag 成员减排除项 (惰性缓存) */
+        Set<Block> blocks() {
+            if (blockSet != null) return blockSet;
+            if (blocksCache == null) {
+                Set<Block> out = new java.util.LinkedHashSet<>();
+                if (blockTag != null) {
+                    for (var h : net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTagOrEmpty(blockTag)) {
+                        out.add(h.value());
+                    }
+                }
+                if (excludeTag != null) {
+                    out.removeIf(b -> b.defaultBlockState().is(excludeTag));
+                }
+                blocksCache = out;
+            }
+            return blocksCache;
+        }
+
+        /** 物品集合: item tag 成员, 或从方块集合推导 asItem (惰性缓存) */
+        Set<Item> items() {
+            if (itemsCache == null) {
+                Set<Item> out = new java.util.LinkedHashSet<>();
+                if (itemTag != null) {
+                    for (var h : net.minecraft.core.registries.BuiltInRegistries.ITEM.getTagOrEmpty(itemTag)) {
+                        out.add(h.value());
+                    }
+                } else {
+                    for (Block b : blocks()) {
+                        if (b.asItem() != Items.AIR) out.add(b.asItem());
+                    }
+                }
+                itemsCache = out;
+            }
+            return itemsCache;
+        }
     }
 
-    private static final List<MatClass> EQUIV_CLASSES = List.of(
-        new MatClass("木板", BlockTags.PLANKS, net.minecraft.tags.ItemTags.PLANKS),
-        new MatClass("原木", BlockTags.LOGS, net.minecraft.tags.ItemTags.LOGS),
-        new MatClass("羊毛", BlockTags.WOOL, net.minecraft.tags.ItemTags.WOOL)
-    );
+    /** 用一对 block/item tag 定义 (原版 tag 齐全的家族) */
+    private static MatClass ofTags(String label, TagKey<Block> b, TagKey<Item> i) {
+        return new MatClass(label, b, null, null, i);
+    }
+
+    /** 用方块集合定义, 物品侧自动从方块推导 */
+    private static MatClass ofBlocks(String label, Set<Block> blocks) {
+        return new MatClass(label, null, null, blocks, null);
+    }
+
+    /** 用 block tag 定义, 物品侧从方块成员推导 */
+    private static MatClass ofBlockTag(String label, TagKey<Block> b) {
+        return new MatClass(label, b, null, null, null);
+    }
+
+    /** 用 block tag 定义但排除子 tag (通用 STAIRS/SLABS 含木系, 排除后避免木石互扣) */
+    private static MatClass ofBlockTagExcluding(String label, TagKey<Block> base, TagKey<Block> exclude) {
+        return new MatClass(label, base, exclude, null, null);
+    }
+
+    private static List<MatClass> EQUIV_CLASSES;
+
+    /** 可互换类清单, 首次使用时构建 (mod 构造期 tag 未绑定, 不能提前读注册表) */
+    private static List<MatClass> equivClasses() {
+        if (EQUIV_CLASSES == null) {
+            List<MatClass> l = new ArrayList<>();
+            // ---- 木系 (原版 tag 齐全) ----
+            l.add(ofTags("木板", BlockTags.PLANKS, net.minecraft.tags.ItemTags.PLANKS));
+            l.add(ofTags("原木", BlockTags.LOGS, net.minecraft.tags.ItemTags.LOGS));
+            l.add(ofTags("木楼梯", BlockTags.WOODEN_STAIRS, net.minecraft.tags.ItemTags.WOODEN_STAIRS));
+            l.add(ofTags("木台阶", BlockTags.WOODEN_SLABS, net.minecraft.tags.ItemTags.WOODEN_SLABS));
+            l.add(ofTags("木门", BlockTags.WOODEN_DOORS, net.minecraft.tags.ItemTags.WOODEN_DOORS));
+            l.add(ofTags("活板门", BlockTags.WOODEN_TRAPDOORS, net.minecraft.tags.ItemTags.WOODEN_TRAPDOORS));
+            l.add(ofTags("木栅栏", BlockTags.WOODEN_FENCES, net.minecraft.tags.ItemTags.WOODEN_FENCES));
+            l.add(ofTags("栅栏门", BlockTags.FENCE_GATES, net.minecraft.tags.ItemTags.FENCE_GATES));
+            l.add(ofTags("木按钮", BlockTags.WOODEN_BUTTONS, net.minecraft.tags.ItemTags.WOODEN_BUTTONS));
+            l.add(ofTags("木压力板", BlockTags.WOODEN_PRESSURE_PLATES, net.minecraft.tags.ItemTags.WOODEN_PRESSURE_PLATES));
+            // ---- 石系形状 (通用 STAIRS/SLABS/WALLS, 楼梯和台阶排除木系) ----
+            l.add(ofBlockTagExcluding("石楼梯", BlockTags.STAIRS, BlockTags.WOODEN_STAIRS));
+            l.add(ofBlockTagExcluding("石台阶", BlockTags.SLABS, BlockTags.WOODEN_SLABS));
+            l.add(ofTags("墙", BlockTags.WALLS, net.minecraft.tags.ItemTags.WALLS));
+            // ---- 石系方块本体 (原版无家族 tag, 显式集合) ----
+            l.add(ofBlocks("石头系", Set.of(
+                Blocks.STONE, Blocks.SMOOTH_STONE, Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE,
+                Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS, Blocks.CHISELED_STONE_BRICKS,
+                Blocks.ANDESITE, Blocks.POLISHED_ANDESITE, Blocks.DIORITE, Blocks.POLISHED_DIORITE,
+                Blocks.GRANITE, Blocks.POLISHED_GRANITE,
+                Blocks.DEEPSLATE, Blocks.COBBLED_DEEPSLATE, Blocks.POLISHED_DEEPSLATE,
+                Blocks.DEEPSLATE_BRICKS, Blocks.CRACKED_DEEPSLATE_BRICKS, Blocks.DEEPSLATE_TILES,
+                Blocks.CRACKED_DEEPSLATE_TILES, Blocks.CHISELED_DEEPSLATE,
+                Blocks.TUFF, Blocks.CHISELED_TUFF, Blocks.POLISHED_TUFF, Blocks.TUFF_BRICKS, Blocks.CHISELED_TUFF_BRICKS,
+                Blocks.CALCITE,
+                Blocks.BLACKSTONE, Blocks.POLISHED_BLACKSTONE, Blocks.POLISHED_BLACKSTONE_BRICKS,
+                Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, Blocks.CHISELED_POLISHED_BLACKSTONE, Blocks.GILDED_BLACKSTONE,
+                Blocks.BASALT, Blocks.POLISHED_BASALT, Blocks.SMOOTH_BASALT
+            )));
+            l.add(ofBlocks("砂岩系", Set.of(
+                Blocks.SANDSTONE, Blocks.CUT_SANDSTONE, Blocks.CHISELED_SANDSTONE, Blocks.SMOOTH_SANDSTONE,
+                Blocks.RED_SANDSTONE, Blocks.CUT_RED_SANDSTONE, Blocks.CHISELED_RED_SANDSTONE, Blocks.SMOOTH_RED_SANDSTONE
+            )));
+            l.add(ofBlocks("石英系", Set.of(
+                Blocks.QUARTZ_BLOCK, Blocks.SMOOTH_QUARTZ, Blocks.QUARTZ_BRICKS,
+                Blocks.QUARTZ_PILLAR, Blocks.CHISELED_QUARTZ_BLOCK
+            )));
+            l.add(ofBlocks("下界砖系", Set.of(
+                Blocks.NETHER_BRICKS, Blocks.CRACKED_NETHER_BRICKS,
+                Blocks.CHISELED_NETHER_BRICKS, Blocks.RED_NETHER_BRICKS
+            )));
+            l.add(ofBlocks("海晶系", Set.of(Blocks.PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.DARK_PRISMARINE)));
+            l.add(ofBlocks("紫珀系", Set.of(Blocks.PURPUR_BLOCK, Blocks.PURPUR_PILLAR)));
+            // ---- 上色系 ----
+            l.add(ofTags("陶瓦", BlockTags.TERRACOTTA, net.minecraft.tags.ItemTags.TERRACOTTA));
+            l.add(ofBlockTag("混凝土粉末", BlockTags.CONCRETE_POWDER));
+            l.add(ofBlocks("混凝土", Set.of(
+                Blocks.WHITE_CONCRETE, Blocks.ORANGE_CONCRETE, Blocks.MAGENTA_CONCRETE, Blocks.LIGHT_BLUE_CONCRETE,
+                Blocks.YELLOW_CONCRETE, Blocks.LIME_CONCRETE, Blocks.PINK_CONCRETE, Blocks.GRAY_CONCRETE,
+                Blocks.LIGHT_GRAY_CONCRETE, Blocks.CYAN_CONCRETE, Blocks.PURPLE_CONCRETE, Blocks.BLUE_CONCRETE,
+                Blocks.BROWN_CONCRETE, Blocks.GREEN_CONCRETE, Blocks.RED_CONCRETE, Blocks.BLACK_CONCRETE
+            )));
+            l.add(ofBlocks("玻璃", Set.of(
+                Blocks.GLASS,
+                Blocks.WHITE_STAINED_GLASS, Blocks.ORANGE_STAINED_GLASS, Blocks.MAGENTA_STAINED_GLASS,
+                Blocks.LIGHT_BLUE_STAINED_GLASS, Blocks.YELLOW_STAINED_GLASS, Blocks.LIME_STAINED_GLASS,
+                Blocks.PINK_STAINED_GLASS, Blocks.GRAY_STAINED_GLASS, Blocks.LIGHT_GRAY_STAINED_GLASS,
+                Blocks.CYAN_STAINED_GLASS, Blocks.PURPLE_STAINED_GLASS, Blocks.BLUE_STAINED_GLASS,
+                Blocks.BROWN_STAINED_GLASS, Blocks.GREEN_STAINED_GLASS, Blocks.RED_STAINED_GLASS,
+                Blocks.BLACK_STAINED_GLASS
+            )));
+            l.add(ofBlocks("玻璃板", Set.of(
+                Blocks.GLASS_PANE,
+                Blocks.WHITE_STAINED_GLASS_PANE, Blocks.ORANGE_STAINED_GLASS_PANE, Blocks.MAGENTA_STAINED_GLASS_PANE,
+                Blocks.LIGHT_BLUE_STAINED_GLASS_PANE, Blocks.YELLOW_STAINED_GLASS_PANE, Blocks.LIME_STAINED_GLASS_PANE,
+                Blocks.PINK_STAINED_GLASS_PANE, Blocks.GRAY_STAINED_GLASS_PANE, Blocks.LIGHT_GRAY_STAINED_GLASS_PANE,
+                Blocks.CYAN_STAINED_GLASS_PANE, Blocks.PURPLE_STAINED_GLASS_PANE, Blocks.BLUE_STAINED_GLASS_PANE,
+                Blocks.BROWN_STAINED_GLASS_PANE, Blocks.GREEN_STAINED_GLASS_PANE, Blocks.RED_STAINED_GLASS_PANE,
+                Blocks.BLACK_STAINED_GLASS_PANE
+            )));
+            // ---- 羊毛系 ----
+            l.add(ofTags("地毯", BlockTags.WOOL_CARPETS, net.minecraft.tags.ItemTags.WOOL_CARPETS));
+            l.add(ofTags("羊毛", BlockTags.WOOL, net.minecraft.tags.ItemTags.WOOL));
+            EQUIV_CLASSES = List.copyOf(l);
+        }
+        return EQUIV_CLASSES;
+    }
 
     /** 这个方块属于哪个可互换类 (不属于任何类返回 null = 精确物品) */
     private static MatClass matchClass(BlockState state) {
-        for (MatClass c : EQUIV_CLASSES) {
+        for (MatClass c : equivClasses()) {
             if (c.matchState(state)) return c;
         }
         return null;
@@ -670,13 +867,12 @@ public final class NpcBuildTask {
     private static String needExamples(BlockState target) {
         MatClass cls = matchClass(target);
         if (cls == null) return "";
-        var held = net.minecraft.core.registries.BuiltInRegistries.ITEM.getTagOrEmpty(cls.items());
         StringBuilder sb = new StringBuilder("（");
         int n = 0;
-        for (var holder : held) {
-            if (n == 3) { sb.append("等任意一种）"); return sb.toString(); }
+        for (Item it : cls.items()) {
+            if (n == 3) break;
             if (n > 0) sb.append("、");
-            sb.append(new ItemStack(holder.value()).getHoverName().getString());
+            sb.append(new ItemStack(it).getHoverName().getString());
             n++;
         }
         sb.append("等任意一种）");

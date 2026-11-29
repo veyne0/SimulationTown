@@ -185,6 +185,7 @@ public class build_material_gui {
         close.setOnClick(e -> player.closeContainer());
         foot.addChild(close);
 
+        GuiTheme.apply(root);
         return ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)), player);
     }
 

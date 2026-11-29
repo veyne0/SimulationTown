@@ -296,6 +296,7 @@ public final class centerblock_GUI {
             rest.setVisible(false);
         }
 
+        GuiTheme.apply(root);
         return ModularUI.of(
                 UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)),
                 holder.player);

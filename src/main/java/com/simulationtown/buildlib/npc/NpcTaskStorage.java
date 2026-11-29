@@ -128,7 +128,11 @@ public final class NpcTaskStorage extends SavedData {
         PENDING.put(bindPos.asLong(), new Pending(
             level.dimension().location().toString(), npcUuid, buildingId,
             bindPos.asLong(), ownerUuid, index));
-        if (instance != null) instance.setDirty();
+        // 不依赖 instance 非空: 直接从服务器拿/建 SavedData, 保证 setDirty 一定落到正确实例上
+        NpcTaskStorage storage = get(level.getServer());
+        storage.setDirty();
+        BuildLib.LOGGER.info("[NPC任务] 登记待恢复任务: npc={} building={} index={} (共 {} 条)",
+            npcUuid.toString().substring(0, 8), buildingId, index, PENDING.size());
     }
 
     /** 每放 10 块推进一次进度 */
@@ -153,6 +157,7 @@ public final class NpcTaskStorage extends SavedData {
     public static void onServerStarted(ServerStartedEvent e) {
         PENDING.clear();
         get(e.getServer());   // 有存档就 load 填表, 没有就空表
+        BuildLib.LOGGER.info("[NPC任务] 启动恢复: {} 条待恢复任务", PENDING.size());
     }
 
     @SubscribeEvent
@@ -176,17 +181,17 @@ public final class NpcTaskStorage extends SavedData {
             if (!(level.getBlockEntity(BlockPos.of(p.bindPos)) instanceof BuildingData be)) continue;
             if (!p.buildingId.equals(be.getBuildingId())) continue;         // 绑定变了 (被重建/拆除)
 
-            // 内存里已有该 NPC 的活任务 (刚指派完, record 与重联扫描同帧竞态):
-            // 不能用无 owner 的重联 assign 覆盖它, 直接删掉这条待恢复记录
+            // 内存里已有该 NPC 的活任务 = 正在建造中, 不重复 assign;
+            // 也不能删记录 — record 是任务的持久化镜像, 与活任务并存是正常状态,
+            // 任务完成/取消时 NpcBuildTask 会调 remove() 清掉它
             if (NpcBuildTask.get(p.npcUuid.toString()) != null) {
-                it.remove();
-                if (instance != null) instance.setDirty();
                 continue;
             }
 
             NpcBuildTask.assign(npc, be, level, Math.max(0, p.index), p.ownerUuid);
-            it.remove();
-            if (instance != null) instance.setDirty();
+            // 注意: assign 内部会调 record() 重新登记一条持久化镜像 (与活任务并存),
+            // 这里不能再 it.remove() — 不然镜像刚建立就被删, 中途退出存档又是空的.
+            // 记录的最终清除由任务完成/取消路径的 NpcTaskStorage.remove() 负责
             BuildLib.LOGGER.info("[NPC任务] 持久化任务已重联: NPC {} 继续 \"{}\" @ {}/{}",
                 npc.getName().getString(), p.buildingId, p.index, p.buildingId);
         }

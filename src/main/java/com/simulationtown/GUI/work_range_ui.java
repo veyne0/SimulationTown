@@ -268,6 +268,7 @@ public class work_range_ui {
         });
         footer.addChild(btnBack);
 
+        GuiTheme.apply(root);
         return ModularUI.of(
                 UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)),
                 player);

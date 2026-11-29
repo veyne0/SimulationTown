@@ -224,6 +224,16 @@ public class NPC extends PathfinderMob {
         this.guanliblock_pos=null;
     }
 
+    public void set_npc_state(String s){
+        this.npc_state=s;
+        if(s==null){return;}
+        this.entityData.set(NPC_STATE,s==null? "空闲":s);
+    }
+
+    public String get_npc_state(){
+        return this.entityData.get(NPC_STATE);
+    }
+
 
 }
 

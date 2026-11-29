@@ -193,6 +193,7 @@ public class npc_GUI {
         close.setOnClick(e -> player.closeContainer());
         row.addChild(close);
 
+        GuiTheme.apply(root);
         return ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)), player);
     }
 
