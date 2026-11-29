@@ -90,7 +90,7 @@ public  class tool_ {
                 ibe.set_i_work_pos_end(pos2.get(playerId));
                 pos1.remove(playerId);
                 pos2.remove(playerId);
-                player.displayClientMessage(Component.literal("工作范围已保存"), true);
+                player.displayClientMessage(Component.literal(ibe.getBuildingId()+ "工作范围已保存"), true);
             }
 
         }
@@ -100,7 +100,7 @@ public  class tool_ {
                 abe.set_a_work_pos_end(pos2.get(playerId));
                 pos1.remove(playerId);
                 pos2.remove(playerId);
-                player.displayClientMessage(Component.literal("工作范围已保存"), true);
+                player.displayClientMessage(Component.literal( abe.getBuildingId()+"工作范围已保存"), true);
             }
 
 
