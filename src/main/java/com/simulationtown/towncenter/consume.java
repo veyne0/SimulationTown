@@ -5,7 +5,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public class consume {
-    /*两个方法纯AI生成*/
     public static boolean hasItem(Player player, Item targetItem, int requiredAmount) {
         int foundAmount = 0;
 
