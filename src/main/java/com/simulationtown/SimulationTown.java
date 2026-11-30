@@ -74,12 +74,7 @@ public class SimulationTown {
     @SubscribeEvent
     private void addCreative(BuildCreativeModeTabContentsEvent event) {
         if(event.getTabKey()==CreativeModeTabs.BUILDING_BLOCKS){
-            event.accept(block.BLOCK_ITEM.get());
-            event.accept(BUILD_BLOCK_ITEM.get());
-            event.accept(block.RESIDENCE_BLOCK_ITEM.get());
-            event.accept(block.SPECIAL_BLOCK_ITEM.get());
-            event.accept(AGRICULTURE_BLOCK_ITEM.get());
-            event.accept(block.INDUSTRY_BLOCK_ITEM.get());
+
 
         }
     }

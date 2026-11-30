@@ -12,11 +12,11 @@ import static com.simulationtown.block.INDUSTRY_BLOCK_ITEM;
 import static com.simulationtown.block.RESIDENCE_BLOCK_ITEM;
 
 public class create_tab {
-    // 1. 创建一个专门用于注册创造模式物品栏的 DeferredRegister
+
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, "simulation_town");
 
-    // 2. 注册你专属的物品栏
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TOWN_TAB =
             CREATIVE_MODE_TABS.register("town_tab", () -> CreativeModeTab.builder()
                     .title(Component.translatable("模拟小镇"))
