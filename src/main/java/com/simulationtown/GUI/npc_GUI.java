@@ -93,7 +93,7 @@ public class npc_GUI {
         UIElement root = new UIElement();
         root.addClass("panel_bg");
         root.layout(l -> l.flexDirection(FlexDirection.COLUMN)
-                .width(248).height(156).paddingAll(8).gapAll(4));
+                .width(248).height(168).paddingAll(8).gapAll(4));
 
         // 标题：NPC 的名字
         Label title = new Label();
@@ -108,6 +108,13 @@ public class npc_GUI {
         job.bind(DataBindingBuilder.componentS2C(
                 () -> Component.literal("职业：" + jobText(npc))).build());
         root.addChild(job);
+
+        // 住所: NPC_home 是否分配过 (null = 无家; 绑定 supplier 在服务端跑, 读裸字段是准的)
+        Label home = new Label();
+        home.layout(l -> l.height(11));
+        home.bind(DataBindingBuilder.componentS2C(
+                () -> Component.literal("住所：" + homeText(npc))).build());
+        root.addChild(home);
 
         // 背包占用
         Label bag = new Label();
@@ -202,6 +209,13 @@ public class npc_GUI {
             return "-";
         }
         return npc.job == null || npc.job.isEmpty() ? "无" : npc.job;
+    }
+
+    private static String homeText(NPC npc) {
+        if (npc == null) {
+            return "-";
+        }
+        return npc.NPC_home != null ? "已分配" : "无";
     }
 
     private static String bagText(NPC npc) {

@@ -92,7 +92,8 @@ public class listen_event {
 
         if (be instanceof residence_block_entity rbe ){
             if(cbe instanceof centerBlockEntity ce){
-                rbe.sava_r_GDP(rbe.r_block_count * 0.2 * 0.1);
+                rbe.sava_r_GDP(rbe.r_block_count*0.1);
+                ((centerBlockEntity) cbe).add_resident_building_count();
                 ce.GDP_manager.put(e.getManagerPos(),rbe.r_GDP);
             }
 
@@ -100,14 +101,14 @@ public class listen_event {
         }
         if (be instanceof industry_block_entity ibe){
             if(cbe instanceof centerBlockEntity ce){
-                ibe.sava_i_GDP(ibe.i_block_count * 0.5 * 0.1);
+                ibe.sava_i_GDP(ibe.i_block_count * 0.1);
                 ce.GDP_manager.put(e.getManagerPos(),ibe.i_GDP);
             }
 
         }
         if (be instanceof agriculture_block_entity abe) {
            if(cbe instanceof centerBlockEntity ce){
-               abe.sava_a_GDP(abe.a_block_count * 0.5 * 0.1);
+               abe.sava_a_GDP(abe.a_block_count* 0.1);
                ce.GDP_manager.put(e.getManagerPos(),abe.a_GDP);
            }
 

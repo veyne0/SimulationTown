@@ -125,8 +125,9 @@ public class shop_gui {
                 int gi = page * PAGE_SIZE + idx;
                 if (gi >= s.goods().size()) return Component.literal("");
                 NpcBuildApi.ShopGood g = s.goods().get(gi);
+                double price = g.price() * player.getData(SimulationTown.SHOP_coefficient);   // 商店系数: 等级越高越贵
                 return Component.literal(g.stack().getHoverName().getString()
-                        + " ×" + g.stack().getCount() + "  " + fmt(g.price()) + "元");
+                        + " ×" + g.stack().getCount() + "  " + fmt(price) + "元");
             }).build());
             row.addChild(desc);
 
@@ -189,9 +190,9 @@ public class shop_gui {
         return ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)), player);
     }
 
-    /** 服务端购买: 扣钱 → 整组发货 (背包满了掉地上); 价格 double 支持小数 */
+    /** 服务端购买: 扣钱 → 整组发货 (背包满了掉地上); 价格 double 支持小数, 乘商店系数 */
     private static void buy(ServerPlayer sp, NpcBuildApi.ShopGood good) {
-        double price = good.price();
+        double price = good.price() * sp.getData(SimulationTown.SHOP_coefficient);
         double money = sp.getData(SimulationTown.PLAYER_JINGJI);
         if (money < price) {
             sp.sendSystemMessage(Component.literal(

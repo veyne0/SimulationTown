@@ -497,6 +497,8 @@ public final class NpcBuildTask {
             NpcTaskStorage.remove(building.getBindPos());
             building.setBuildFinished(true);
             building.setCompletion(1.0);
+            TASKS.remove(npcId);          // 活跃表摘除 (之前漏调: 完工后任务每 tick 空转, 线框常驻)
+            restoreJobIfTemporary();      // 解除"建造中" + 临时 Builder 职业设回无 (取消路径 cancel 有调, 完工路径漏了)
             BuildLib.LOGGER.info("[NPC任务] NPC {} 完成建筑 \"{}\"", npcId, building.getBuildingId());
             // 对外事件: 楼真正盖完那一刻通知主程序 (补算 GDP 等结算逻辑在这里做)
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new com.buildlib.api.BuildingFinishedEvent(

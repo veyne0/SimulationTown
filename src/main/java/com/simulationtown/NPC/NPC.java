@@ -3,6 +3,7 @@ package com.simulationtown.NPC;
 import com.simulationtown.AI.go_home_goal;
 import com.simulationtown.AI.kanshu_goal;
 import com.simulationtown.AI.pick_thing;
+import com.simulationtown.AI.shopper_goal;
 import com.simulationtown.GUI.npc_GUI;
 
 import com.simulationtown.residence.residence_block_entity;
@@ -30,6 +31,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.pathfinder.PathType;
 
 import static com.simulationtown.SimulationTown.TOWN_CENTER;
 
@@ -49,6 +51,9 @@ public class NPC extends PathfinderMob {
 
         super(type, level);
         this.setCanPickUpLoot(true);
+        this.setPathfindingMalus(PathType.DOOR_WOOD_CLOSED, 0.0F);
+        this.setPathfindingMalus(PathType.WATER, 0.0F);
+        this.setPathfindingMalus(PathType.WATER_BORDER, 0.0F);
 
     }
     private static final EntityDataAccessor<Integer> DATA_SKIN =
@@ -91,6 +96,7 @@ public class NPC extends PathfinderMob {
         this.goalSelector.addGoal(0, new go_home_goal(this));
         this.goalSelector.addGoal(3, new RandomStrollGoal(this, 1.0D));
         this.goalSelector.addGoal(1, new PanicGoal(this, 1.0D));
+        this.goalSelector.addGoal(1,new shopper_goal(this));
     }
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {

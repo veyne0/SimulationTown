@@ -1,7 +1,6 @@
 package com.simulationtown.buildlib.population;
 
 import com.buildlib.BuildLib;
-import com.buildlib.api.BuildCompletedEvent;
 import com.simulationtown.NPC.NPC;
 import com.simulationtown.NPC.NPC_spawn;
 import com.simulationtown.SimulationTown;
@@ -32,9 +31,11 @@ import java.util.Set;
  * <h2>规则 (SimulationTown 定义)</h2>
  * <ul>
  *   <li>创建小镇 (镇中心方块被放置) → 默认生成 {@link #initialNpcCount()} 个 NPC, 出生点 = 镇中心坐标</li>
- *   <li>住宅建筑建造完成 → 镇中心 {@code add_resident_building_count()}</li>
+ *   <li>住宅建筑建造完成 → 镇中心 {@code add_resident_building_count()}
+ *       (由主程序 listen_event 监听 BuildingFinishedEvent 完成 — NPC 真正盖完才计数);
+ *       同时本类把无家 NPC 自动分配进新房 (NPC_home + 住宅 resident_name 登记)</li>
  *   <li>每日跨天检查一次: 目标人口 = min(住宅建筑数, 当前等级容量, 全镇人口上限);
- *       NPC 数不足目标且未超容量 → 差多少生成多少 (继续在镇中心生成)</li>
+ *       NPC 数不足目标 → 每天只补 1 个 (无论缺口多大), 直到补够</li>
  * </ul>
  *
  * <h2>计数来源 (全部复用主模组 centerBlockEntity 的现有字段)</h2>
@@ -186,27 +187,77 @@ public final class PopulationManager {
         BuildLib.LOGGER.info("{}放弃小镇 {}: 人口记录已清除 (重建视为新镇)", LOG_TAG, center.toShortString());
     }
 
-    // ==================== 住宅建成 → 住宅数 +1 ====================
+    // ==================== 住宅建成 → 自动分配给无家 NPC ====================
 
-    /** 住宅建筑建造完成 (buildingId 以 "residence/" 开头) → 所属镇中心住宅计数 +1 */
+    /**
+     * 住宅建筑建成 (buildingId 以 "residence/" 开头) → 从镇长 ALL_NPC 名单里找第一个
+     * 无家可归的 NPC 搬进这栋新房: NPC_home = 住宅坐标, 住宅 resident_name = NPC 名字.
+     * 一栋房只住 1 人 (resident_name 是单数), 多余的无家 NPC 等下一栋房.
+     * 已有人住的房不动 (玩家手动分配过); 房主离线/没绑镇中心跳过 (拿不到镇中心).
+     */
     @SubscribeEvent
-    public static void onBuildDone(BuildCompletedEvent e) {
-        String id = e.getContext();
+    public static void onResidenceFinished(com.buildlib.api.BuildingFinishedEvent e) {
+        String id = e.getBuildingId();
         if (id == null || !id.startsWith("residence/")) return;
+        ServerLevel level = e.getLevel();
+        if (!(level.getBlockEntity(e.getManagerPos()) instanceof com.simulationtown.residence.residence_block_entity house)) return;
+        if (!house.get_resident_name().isEmpty()) return;   // 已有人住, 不动
 
-        BlockPos center = e.getPlayer().getData(SimulationTown.TOWN_CENTER.get());
-        if (center == null) {
-            BuildLib.LOGGER.warn("{}住宅 \"{}\" 建成, 但建造者没有绑定小镇中心, 住宅数不累计", LOG_TAG, id);
+        ServerPlayer owner = e.getOwnerPlayer();
+        if (owner == null) {
+            BuildLib.LOGGER.warn("{}住宅 \"{}\" 建成, 但房主离线, 跳过自动分配", LOG_TAG, id);
             return;
         }
-        if (!(e.getLevel().getBlockEntity(center) instanceof centerBlockEntity be)) return;
+        if (owner.getData(SimulationTown.TOWN_CENTER.get()) == null) return;   // 野建筑, 不归任何镇管
 
-        be.add_resident_building_count();
-        be.setChanged();
-        BuildLib.LOGGER.info("{}住宅 \"{}\" 建成, 中心 {} 住宅数 → {}", LOG_TAG, id, center.toShortString(), be.resident_building_count);
+        NPC homeless = findHomelessNpc(level, owner);
+        if (homeless == null) {
+            BuildLib.LOGGER.info("{}住宅 \"{}\" 建成, 镇里没有无家 NPC, 留作空房", LOG_TAG, id);
+            return;
+        }
+
+        homeless.NPC_home = house.getBlockPos().immutable();
+        house.set_resident_name(homeless.getName().getString());
+        house.setChanged();
+        // 聊天栏播报: 谁住进了哪栋房 (只发镇长; 住宅名 = buildingId 斜杠后的部分)
+        owner.sendSystemMessage(Component.literal(
+            "§a[小镇] " + homeless.getName().getString() + " 住进了「" + shortBuildingId(id) + "」"));
+        BuildLib.LOGGER.info("{}住宅 \"{}\" 建成, 自动分配给 {} (镇中心 {})",
+            LOG_TAG, id, homeless.getName().getString(),
+            owner.getData(SimulationTown.TOWN_CENTER.get()).toShortString());
     }
 
-    // ==================== 每日检查: 按住宅数/容量补 NPC ====================
+    /** "residence/house_a" → "house_a" (建筑显示名, 与主程序 GUI 的 shortName 同口径) */
+    private static String shortBuildingId(String buildingId) {
+        int slash = buildingId.indexOf('/');
+        return slash < 0 ? buildingId : buildingId.substring(slash + 1);
+    }
+
+    /** 无家判定: 家坐标处不是住宅 — 覆盖三种情况: 没家 (null) / 暂住镇中心 (家被拆后的安置点) /
+     *  家坐标失效 (住宅被拆但 go_home_goal 还没轮到清). */
+    private static boolean isHomeless(NPC npc) {
+        BlockPos home = npc.NPC_home;
+        if (home == null) return true;
+        return !(npc.level().getBlockEntity(home) instanceof com.simulationtown.residence.residence_block_entity);
+    }
+
+    /**
+     * 从镇长 ALL_NPC 名单里找第一个无家 NPC (实体所在区块未加载的跳过, 等下一栋房).
+     */
+    private static NPC findHomelessNpc(ServerLevel level, ServerPlayer owner) {
+        for (String name : centerBlockEntity.get_all_NPC_name(owner)) {
+            java.util.UUID uuid = centerBlockEntity.get_all_NPC_uuid(owner, name);
+            if (uuid == null) continue;
+            if (level.getEntity(uuid) instanceof NPC npc && isHomeless(npc)) {
+                return npc;
+            }
+        }
+        return null;
+    }
+
+    // ==================== 每日检查: 按住宅数/容量每天补 1 个 NPC ====================
+    // (住宅计数由主程序 listen_event 监听 BuildingFinishedEvent 完成, 这里只负责补人;
+    //  旧版在 BuildCompletedEvent 里计数 — 委派模式下管理方块一落地就发, 房子没盖就 +1, 已删)
 
     /** 每日跨天时调用 (保证"每天一次"), 由本类自挂的跨天检测驱动 */
     public static void onNewDay(ServerLevel level) {
@@ -223,21 +274,21 @@ public final class PopulationManager {
                 be.now_max_resident > 0 ? be.now_max_resident : initialNpcCount());
             int target = Math.min(be.resident_building_count, capacity);
             int current = be.NPC_count;
-            int spawn = target - current;
 
-            if (spawn <= 0) {
+            if (current >= target) {
                 // 不静默: 让"住宅多但容量小"的情况在日志里可见, 避免误判为系统没跑
                 BuildLib.LOGGER.info("{}第{}日检查: 中心 {} 住宅={} 容量={} NPC={} → {}",
                     LOG_TAG, level.getDayTime() / 24000, center.toShortString(),
                     be.resident_building_count, capacity, current,
-                    spawn < 0 ? "超容量 " + (-spawn) + " 个(不减少)" : "无需补充");
+                    current > target ? "超容量 " + (current - target) + " 个(不减少)" : "无需补充");
                 continue;
             }
 
-            spawnNpcs(level, center, spawn, null);
-            BuildLib.LOGGER.info("{}第{}日检查: 中心 {} 住宅={} 容量={} NPC={} → 补充 {}",
+            // 每天最多增加 1 人: 无论缺口多大, 一天只调用一次生成方法, 缺口留给后面几天
+            spawnNpcs(level, center, 1, null);
+            BuildLib.LOGGER.info("{}第{}日检查: 中心 {} 住宅={} 容量={} NPC={} → 补 1 人 (缺口 {})",
                 LOG_TAG, level.getDayTime() / 24000, center.toShortString(),
-                be.resident_building_count, capacity, current, spawn);
+                be.resident_building_count, capacity, current, target - current);
         }
     }
 

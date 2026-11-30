@@ -91,6 +91,10 @@ public final class building_ui {
             return Component.literal("雇佣：" + (n == null || n.isEmpty() ? "无" : n));
         }).build());
 
+        // 住宅专属: 住户名 (服务端读 resident_name 推给客户端; 其他分类不绑定, 保持隐藏)
+        Label resident = new Label();
+        resident.setVisible(false);   // 必须默认隐藏: Label 默认文本是 "Label", 不藏会在非住宅分类里泄漏一行
+
         // 范围不能用普通字段读：building_box 只在服务端有，客户端这份 BE 是空的。
         // 和 catLabel 一样，塞进一个隐藏 Label，由服务端 supplier 拼成 "minX,minY,minZ,maxX,maxY,maxZ" 推过来。
         Label boxLabel = new Label();
@@ -119,6 +123,8 @@ public final class building_ui {
         });
 
         // 拆除：改世界 + 改数据，必须在服务端，所以用 setOnServerClick
+        // 两段式确认: 第一遍只弹红色警告 (actionbar), 第二遍才真拆 (防手滑, 界面重开自动复位)
+        final boolean[] demolishArmed = {false};
         Button btnDemolish = new Button();
         btnDemolish.setText("拆除");
         btnDemolish.layout(l -> l.width(60).height(18));
@@ -126,6 +132,14 @@ public final class building_ui {
             if (data == null || !(be.getLevel() instanceof ServerLevel level)) return;
             BoundingBox b = data.getBuildingBounds();
             if (b == null) return;              // 没绑定过的建筑没有范围，不拆
+            if (!(holder.player instanceof ServerPlayer sp)) return;
+            if (!demolishArmed[0]) {
+                demolishArmed[0] = true;
+                sp.displayClientMessage(Component.literal(
+                        "⚠ 再点一次「拆除」确认！建筑本体和里面的物品都会消失").withStyle(ChatFormatting.RED), true);
+                return;
+            }
+            demolishArmed[0] = false;
             BuildLibApi.demolishBuilding(level, b);
             // 方块被拆掉了，数据也得跟着归零，否则界面上还显示"已完成"
             data.setBuildingId("");
@@ -188,7 +202,7 @@ public final class building_ui {
         buttons.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(6).height(18));
         buttons.addChildren(btnShow, btnDemolish);
 
-        root.addChildren(title, buildName, state, completion, builder, employ, boxLabel);
+        root.addChildren(title, buildName, state, completion, builder, employ, resident, boxLabel);
 
         // 完工后才显示的区域: 显示范围/拆除行 + 分类专属按钮行.
         // 未完工时整个区域隐藏, 界面只留"雇佣建造" (显隐由 BuildFlag 值同步驱动).
@@ -260,9 +274,9 @@ public final class building_ui {
             finishedArea.addChild(shopRow);
         }
 
-        // 住宅专属: 分配住宅 (把无家/暂住镇中心的 NPC 安置进这栋空房)
+        // 住宅专属: 住户显示 + 分配住宅 (把无家/暂住镇中心的 NPC 安置进这栋空房)
         if ("住宅".equals(categoryName)) {
-            Button btnHome = new Button();
+            ResButton btnHome = new ResButton();
             btnHome.setText("分配住宅");
             btnHome.layout(l -> l.width(84).height(18));
             btnHome.setOnServerClick(e -> {
@@ -279,10 +293,32 @@ public final class building_ui {
                 com.lowdragmc.lowdraglib2.gui.factory.PlayerUIMenuType.openUI(sp, npc_hire_ui.UI_ID);
             });
 
+            // 住户行: 有没有人住一眼可见
+            resident.bind(DataBindingBuilder.componentS2C(() -> {
+                if (!(be instanceof residence_block_entity r)) return Component.literal("住户：--");
+                String n = r.get_resident_name();
+                return Component.literal("住户：" + (n == null || n.isEmpty() ? "空" : n));
+            }).build());
+            resident.setVisible(true);
+
+            // 有人住 → 锁「分配住宅」(有人住状态下按钮文案换成"已有人住", 点击被吞掉)
+            Label resFlag = new Label();
+            resFlag.setVisible(false);
+            resFlag.bind(DataBindingBuilder.componentS2C(() -> {
+                boolean occupied = be instanceof residence_block_entity r
+                        && r.get_resident_name() != null && !r.get_resident_name().isEmpty();
+                return Component.literal(occupied ? "1" : "0");
+            }).onRemoteSyncReceived(c -> {
+                boolean occupied = "1".equals(c.getString());
+                btnHome.locked = occupied;
+                btnHome.setText(occupied ? "已有人住" : "分配住宅");
+            }).build());
+
             UIElement homeRow = new UIElement();
             homeRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18));
             homeRow.addChildren(btnHome);
             finishedArea.addChild(homeRow);
+            root.addChild(resFlag);
         }
 
         // 工业/农业专属: 设置工作范围 + 雇佣工人 (建造工与工人分离, 盖完后单独上岗)
@@ -374,6 +410,20 @@ public final class building_ui {
             value = v;
             if (notify) notifyListeners();
             return this;
+        }
+    }
+
+    /**
+     * 可锁定按钮: LDLib2 的 Button 没有禁用态 (State 只有 DEFAULT/HOVERED/PRESSED),
+     * 覆写 onMouseDown 在 locked 时把点击吞掉. 住宅已有人住时锁「分配住宅」.
+     */
+    private static final class ResButton extends Button {
+        boolean locked;
+
+        @Override
+        protected void onMouseDown(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent e) {
+            if (locked) return;
+            super.onMouseDown(e);
         }
     }
 
@@ -555,13 +605,16 @@ public final class building_ui {
             if (oldUuid != null && level.getEntity(oldUuid) instanceof NPC oldNpc) {
                 oldNpc.unemploy_NPC();
                 oldNpc.shopBuildingId = null;
+                oldNpc.set_npc_state("空闲");   // 卸任回空闲
             }
             sp.sendSystemMessage(Component.literal(
                     old + " 卸任店员").withStyle(ChatFormatting.YELLOW));
         }
         // 新店员上岗
         npc.set_job("SHOPER");
+        npc.set_guanliblock_pos(be.getBlockPos());   // 绑管理方块: shopper_goal 白天待在商店全靠它找位置
         npc.shopBuildingId = id;   // 右键他进这家店的货架
+        npc.set_npc_state("工作中");   // 头顶状态 (建造工的"建造中"由 NpcBuildTask 管, 不在这)
         writeEmploy(be, name, false);   // 只写雇佣栏, 建造者栏保持原来的
         sp.sendSystemMessage(Component.literal(
                 name + " 成为 " + shortName(id) + " 的店员").withStyle(ChatFormatting.GREEN));
@@ -610,6 +663,7 @@ public final class building_ui {
             if (oldUuid != null && level.getEntity(oldUuid) instanceof NPC oldNpc) {
                 oldNpc.unemploy_NPC();
                 oldNpc.shopBuildingId = null;
+                oldNpc.set_npc_state("空闲");   // 卸任回空闲
             }
             sp.sendSystemMessage(Component.literal(
                     old + " 卸任").withStyle(ChatFormatting.YELLOW));
@@ -619,6 +673,7 @@ public final class building_ui {
         if (be instanceof industry_block_entity || be instanceof agriculture_block_entity) {
             npc.set_guanliblock_pos(be.getBlockPos());
         }
+        npc.set_npc_state("工作中");   // 头顶状态 (建造工的"建造中"由 NpcBuildTask 管, 不在这)
         writeEmploy(be, name, false);   // 只写雇佣栏, 建造者栏保持原来的
         sp.sendSystemMessage(Component.literal(
                 name + " 成为 " + shortName(id) + " 的 " + job).withStyle(ChatFormatting.GREEN));
@@ -651,6 +706,7 @@ public final class building_ui {
                 npc.unemploy_NPC();                // 清职业 (临时 Builder/工人职业一并清)
                 npc.qingli_guanliblock_pos();      // 清管理方块绑定 (工作范围不再认他)
                 npc.shopBuildingId = null;         // 清商店货架绑定
+                npc.set_npc_state("空闲");          // 头顶状态回空闲 (建造工由 stopBuild 清成空闲, 这里再兜底一次)
             }
             writeEmploy(be, null, false);          // 只清雇佣栏; 建造者是历史记录, 不动
             sp.sendSystemMessage(Component.literal(

@@ -31,6 +31,10 @@ public class centerBlockEntity extends BlockEntity {
     public int resident_building_count;
     public int NPC_count;
 
+    public double GDP_coefficient;
+
+
+
     public Map<BlockPos ,Double> GDP_manager= new HashMap<>();
 
     public centerBlockEntity(BlockPos pos , BlockState state){
@@ -96,6 +100,8 @@ public class centerBlockEntity extends BlockEntity {
            lt.add(ct);
        }
        tag.put("GDP_manager",lt);
+       tag.putDouble("GDP_coefficient",this.GDP_coefficient);
+
 
    }
 
@@ -122,6 +128,8 @@ public class centerBlockEntity extends BlockEntity {
                 GDP_manager.put(key,value);
             }
         }
+        this.GDP_coefficient=tag.getDouble("GDP_coefficient");
+
 
     }
 
@@ -138,6 +146,8 @@ public class centerBlockEntity extends BlockEntity {
      */
     public void shengji(Player player){
         double jing_ji=player.getData(SimulationTown.PLAYER_JINGJI);
+        double jcf=player.getData(PLAYER_JINGJI_coefficient);
+        double sc=player.getData(SHOP_coefficient);
 
        if(this.level ==1 &&hasItem(player,Items.IRON_INGOT,64)){
            if (jing_ji >=10){
@@ -145,6 +155,9 @@ public class centerBlockEntity extends BlockEntity {
                this.level +=1;
                this.now_max_resident=10;
                player.setData(SimulationTown.PLAYER_JINGJI,jing_ji-10.0);
+               player.setData(PLAYER_JINGJI_coefficient,0.12);
+               player.setData(SHOP_coefficient,2.0);
+
                this.setChanged();
            }
 
@@ -156,6 +169,8 @@ public class centerBlockEntity extends BlockEntity {
                 this.level += 1;
                 this.now_max_resident=30;
                 player.setData(SimulationTown.PLAYER_JINGJI, jing_ji - 500.0);
+                player.setData(PLAYER_JINGJI_coefficient,0.15);
+                player.setData(SHOP_coefficient,4.0);
                 this.setChanged();
             }
         }
@@ -165,6 +180,8 @@ public class centerBlockEntity extends BlockEntity {
                 this.level += 1;
                 this.now_max_resident=70;
                 player.setData(SimulationTown.PLAYER_JINGJI, jing_ji - 5000.0);
+                player.setData(PLAYER_JINGJI_coefficient,0.17);
+                player.setData(SHOP_coefficient,8.0);
                 this.setChanged();
             }
 
@@ -177,6 +194,8 @@ public class centerBlockEntity extends BlockEntity {
                 this.level += 1;
                 this.now_max_resident=100;
                 player.setData(SimulationTown.PLAYER_JINGJI, jing_ji -20000.0);
+                player.setData(PLAYER_JINGJI_coefficient,0.3);
+                player.setData(SHOP_coefficient,20.0);
                 this.setChanged();
             }
         }
@@ -263,4 +282,31 @@ public class centerBlockEntity extends BlockEntity {
         double p1= player.getData(PLAYER_JINGJI);
         player.setData(PLAYER_JINGJI,p1+jinji);
     }
+
+    public double get_GDP_coefficient(){
+        if(this.level==1){
+            this.GDP_coefficient=0.2;
+            return 0.2;
+        }
+        if(this.level==2){
+            this.GDP_coefficient=0.25;
+            return 0.25;
+        }
+        if(this.level==3){
+            this.GDP_coefficient=0.3;
+            return 0.3;
+        }
+        if(this.level==4){
+            this.GDP_coefficient=0.35;
+            return 0.35;
+        }
+        if(this.level==5){
+            this.GDP_coefficient=0.5;
+            return 0.5;
+        }
+        return 0.0;
+
+    }
+
+
 }

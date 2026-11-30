@@ -27,7 +27,7 @@ public class GDP {
             for (double dl : cbe.GDP_manager.values()){
                 d_GDP +=dl;
             }
-            return  d_GDP;
+            return  d_GDP *cbe.get_GDP_coefficient();
 
         }
         return 0.0;
@@ -56,12 +56,13 @@ public class GDP {
                             continue;
                         }
                         if(currentDay >ld){
+                            double jcf = player.getData(SimulationTown.PLAYER_JINGJI_coefficient);
                             player.setData(SimulationTown.LAST_DAY,(int) currentDay);
                             double p=player.getData(SimulationTown.PLAYER_JINGJI);
-                            player.setData(SimulationTown.PLAYER_JINGJI,p+day_GDP(player,event.getLevel())*0.1);
+                            player.setData(SimulationTown.PLAYER_JINGJI,p+day_GDP(player,event.getLevel())*jcf);
                             double gp = player.getData(SimulationTown.TOWN_GDP);
                             player.setData(SimulationTown.TOWN_GDP,gp+day_GDP(player,event.getLevel()));
-                            player.sendSystemMessage(Component.literal("小镇GDP结算"+String.format("%.2f",day_GDP(player,event.getLevel()))+"     玩家资金结算"+ String.format("%.2f",day_GDP(player,event.getLevel())*0.1)));
+                            player.sendSystemMessage(Component.literal("小镇GDP结算"+String.format("%.2f",day_GDP(player,event.getLevel()))+"     玩家资金结算"+ String.format("%.2f",day_GDP(player,event.getLevel())*jcf)));
 
                         }
 

@@ -130,7 +130,7 @@ public final class centerblock_GUI {
         // 显隐全部由文件末尾的 pageLabel 绑定控制 (只有停在升级页且未满级时才显示)
         Label upgradeTitle = new Label();
         upgradeTitle.layout(l -> l.height(12));
-        upgradeTitle.setVisible(false);
+        upgradeTitle.setDisplay(false);
 
         ItemSlot upgradeIcon = new ItemSlot();
         upgradeIcon.layout(l -> l.width(18).height(18));
@@ -145,11 +145,19 @@ public final class centerblock_GUI {
 
         Label upgradeItem = new Label();
         upgradeItem.layout(l -> l.flexGrow(1).height(16));
-        upgradeItem.setVisible(false);
+        upgradeItem.setDisplay(false);
 
         Label upgradeEco = new Label();
         upgradeEco.layout(l -> l.height(12));
-        upgradeEco.setVisible(false);
+        upgradeEco.setDisplay(false);
+
+        // 升级后系数预告: 一行放不下会溢出面板, 拆成 GDP / 玩家经济两行
+        Label upgradeCoeff = new Label();
+        upgradeCoeff.layout(l -> l.height(12));
+        upgradeCoeff.setDisplay(false);
+        Label upgradeCoeff2 = new Label();
+        upgradeCoeff2.layout(l -> l.height(12));
+        upgradeCoeff2.setDisplay(false);
 
         if (center != null) {
             upgradeTitle.bind(DataBindingBuilder.componentS2C(() -> {
@@ -173,6 +181,16 @@ public final class centerblock_GUI {
                 return Component.literal((haveJingji >= need.jingji() ? "✔" : "✘") + " 经济 "
                         + jingjiText + " / " + need.jingji());
             }).build());
+            upgradeCoeff.bind(DataBindingBuilder.componentS2C(() -> {
+                if (page[0] != 3 || center.get_level() >= center.max_level) return Component.literal("");
+                int lv = center.get_level();
+                return Component.literal("升级后：GDP 系数 " + fmt(gdpOf(lv)) + " → " + fmt(gdpOf(lv + 1)));
+            }).build());
+            upgradeCoeff2.bind(DataBindingBuilder.componentS2C(() -> {
+                if (page[0] != 3 || center.get_level() >= center.max_level) return Component.literal("");
+                int lv = center.get_level();
+                return Component.literal("玩家经济系数 " + fmt(jcfOf(lv)) + " → " + fmt(jcfOf(lv + 1)));
+            }).build());
         } else {
             upgradeTitle.setText("--");
             upgradeItem.setText("--");
@@ -183,7 +201,7 @@ public final class centerblock_GUI {
         Button btnDoUpgrade = new Button();
         btnDoUpgrade.setText("升级镇中心");
         btnDoUpgrade.layout(l -> l.width(96).height(18));
-        btnDoUpgrade.setVisible(false);
+        btnDoUpgrade.setDisplay(false);
         // 只有停在升级页时才显示，显隐由文件末尾的 pageLabel 绑定控制
         // 真正的升级动作必须在服务端执行（要扣物品、扣经济、改数据）
         btnDoUpgrade.setOnServerClick(e -> {
@@ -206,11 +224,11 @@ public final class centerblock_GUI {
         UIElement upgradeRow = new UIElement();
         upgradeRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18).gapAll(4));
         upgradeRow.addChildren(upgradeIcon, upgradeItem);
-        upgradeRow.setVisible(false);
+        upgradeRow.setDisplay(false);
 
         UIElement rest = new UIElement();
         rest.layout(l -> l.flexDirection(FlexDirection.COLUMN).flexGrow(1).gapAll(6));
-        rest.addChildren(levelLabel, upgradeTitle, upgradeRow, upgradeEco, btnDoUpgrade);
+        rest.addChildren(levelLabel, upgradeTitle, upgradeRow, upgradeEco, upgradeCoeff, upgradeCoeff2, btnDoUpgrade);
 
         // 两个隐藏 Label：文字分别是"有没有名字""是不是升级页"，回调里据此切显隐
         Label namedLabel = new Label();
@@ -236,6 +254,9 @@ public final class centerblock_GUI {
         // 只切到升级页，真正的升级在页内的"升级镇中心"按钮上，避免误点
         btnUpgrade.setOnServerClick(e -> page[0] = 3);
 
+        // 两段式确认: 第一遍只弹红色警告 (actionbar), 第二遍才真放弃 (防手滑, 界面重开自动复位)
+        // 注: Button 的文字无法像 Label 那样走绑定同步, 服务端 setText 客户端看不见, 所以确认态只靠警告提示
+        final boolean[] abandonArmed = {false};
         Button btnAbandon = new Button();
         btnAbandon.setText("放弃小镇");
         btnAbandon.layout(l -> l.widthPercent(100).height(20));
@@ -246,6 +267,13 @@ public final class centerblock_GUI {
         btnAbandon.setOnServerClick(e -> {
             if (center == null) return;
             ServerPlayer sp = (ServerPlayer) holder.player;
+            if (!abandonArmed[0]) {
+                abandonArmed[0] = true;
+                sp.displayClientMessage(Component.literal(
+                        "⚠ 再点一次「放弃小镇」确认！小镇数据（经济/人口/住宅）将全部清空").withStyle(net.minecraft.ChatFormatting.RED), true);
+                return;
+            }
+            abandonArmed[0] = false;
             String msg = center.qingli(sp);
             if ("已放弃小镇".equals(msg)) {
                 if (sp.level() instanceof net.minecraft.server.level.ServerLevel sl) {
@@ -280,15 +308,26 @@ public final class centerblock_GUI {
                         rest.setVisible(ok);
                     }).build());
 
-            pageLabel.bind(DataBindingBuilder.componentS2C(
-                            () -> Component.literal(page[0] == 3 && center.get_level() < center.max_level ? "1" : "0"))
-                    .onRemoteSyncReceived(c -> {
-                        boolean ok = "1".equals(c.getString());
-                        btnDoUpgrade.setVisible(ok);
-                        upgradeTitle.setVisible(ok);
-                        upgradeRow.setVisible(ok);
-                        upgradeEco.setVisible(ok);
-                    }).build());
+            // 页面切换: 服务端推 "页码"(概览) 或 "页码u"(升级页且未满级), 回调里统一切显隐 —
+            // 镇长/等级行只在概览页显示, 升级内容只在升级页显示 (可 + 显隐全由服务端算, 客户端不猜)
+            pageLabel.bind(DataBindingBuilder.componentS2C(() -> {
+                boolean upgradePage = page[0] == 3 && center.get_level() < center.max_level;
+                return Component.literal(page[0] + (upgradePage ? "u" : ""));
+            }).onRemoteSyncReceived(c -> {
+                String s = c.getString();
+                boolean overview = s.startsWith("0");
+                boolean upgrade = s.equals("3u");
+                // 用 setDisplay 而不是 setVisible: 后者只是看不见但仍占布局空间, 页面切换后内容悬在中间
+                title.setDisplay(overview);         // 镇名标题: 只在概览页
+                hint.setDisplay(overview);          // 镇长行: 只在概览页
+                levelLabel.setDisplay(overview);    // 等级行: 只在概览页
+                upgradeTitle.setDisplay(upgrade);
+                upgradeRow.setDisplay(upgrade);
+                upgradeEco.setDisplay(upgrade);
+                upgradeCoeff.setDisplay(upgrade);
+                upgradeCoeff2.setDisplay(upgrade);
+                btnDoUpgrade.setDisplay(upgrade);
+            }).build());
         } else {
             // 拿不到方块实体（理论上不会发生）：只留命名界面，别让玩家点出事
             nameRow.setVisible(true);
@@ -316,6 +355,35 @@ public final class centerblock_GUI {
             case 3 -> new UpgradeNeed(Items.DIAMOND, 64, 5000);
             default -> new UpgradeNeed(Items.NETHER_STAR, 1, 20000);
         };
+    }
+
+    /** 各等级的 GDP 系数 (与 centerBlockEntity.get_GDP_coefficient() 一致)。 */
+    private static double gdpOf(int lv) {
+        return switch (lv) {
+            case 1 -> 0.2;
+            case 2 -> 0.25;
+            case 3 -> 0.3;
+            case 4 -> 0.35;
+            case 5 -> 0.5;
+            default -> 0.0;
+        };
+    }
+
+    /** 各等级的玩家经济系数 (与 centerBlockEntity.shengji() 里 set 的值一致; 1 级为初始默认 0.1)。 */
+    private static double jcfOf(int lv) {
+        return switch (lv) {
+            case 1 -> 0.1;
+            case 2 -> 0.12;
+            case 3 -> 0.15;
+            case 4 -> 0.17;
+            case 5 -> 0.3;
+            default -> 0.1;
+        };
+    }
+
+    /** 系数显示: 整数不带小数点, 小数原样 (0.2 → "0.2")。 */
+    private static String fmt(double d) {
+        return d == Math.floor(d) ? String.valueOf((long) d) : String.valueOf(d);
     }
 
     /** 数玩家背包里某种物品的总数。 */

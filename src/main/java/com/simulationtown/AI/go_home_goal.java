@@ -60,6 +60,8 @@ public class go_home_goal extends Goal {
     public void tick() {
         if (home == null) return;
 
+
+
         // 每 60 tick 校验一次家方块还在不在 (住宅/镇中心两种都算有效)
         if (npc.tickCount % 60 == 0) {
             BlockEntity be = npc.level().getBlockEntity(home);

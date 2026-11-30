@@ -61,6 +61,25 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+// ============================================================
+// 发布到本地 maven: 方便给 SimulationTown 本体写附属
+// ============================================================
+// ./gradlew publishToMavenLocal 后, 附属工程可以这样引本体开发:
+//   repositories { mavenLocal() }
+//   dependencies {
+//       compileOnly "com.simulationtown:simulation_town:${project.mod_version}"
+//       // 编译 LDLib2 GUI 相关代码还需要挂 ldlib2 (本体的必需运行时依赖, 附属自己声明):
+//       compileOnly "com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all"
+//   }
+// 运行时本体 + buildlib (jarJar 内嵌) + LDLib2 由玩家环境提供, 附属不用带.
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
+}
+
 repositories {
     maven { url "https://bmclapi2.bangbang93.com/maven" }
     // NeoForge 官方仓库被墙：全部走 ForgeCDN 镜像（内容与官方一致）

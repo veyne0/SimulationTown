@@ -93,14 +93,14 @@ public class SimulationTown {
     public static final Supplier<AttachmentType<BlockPos>> TOWN_CENTER =
             ATTACHMENT_TYPES.register("town_center", () ->
                     AttachmentType.builder(() -> (BlockPos)null)
-                            .serialize(BlockPos.CODEC) // 用原版的序列化
+                            .serialize(BlockPos.CODEC)
                             .copyOnDeath()
                             .build());
 
     public static final Supplier<AttachmentType<String>> TOWN_CENTER_NAME =
             ATTACHMENT_TYPES.register("town_center_name", () ->
                     AttachmentType.builder(() -> (String)null)
-                            .serialize(Codec.STRING) // 用原版的序列化
+                            .serialize(Codec.STRING)
                             .sync(ByteBufCodecs.STRING_UTF8)
                             .copyOnDeath()
                             .build());
@@ -109,10 +109,29 @@ public class SimulationTown {
     public static final Supplier<AttachmentType<Double>> PLAYER_JINGJI =
             ATTACHMENT_TYPES.register("player_jingji", () ->
                     AttachmentType.builder(() -> 0.0)
-                            .serialize(Codec.DOUBLE) // 用原版的序列化
+                            .serialize(Codec.DOUBLE)
                             .sync(ByteBufCodecs.DOUBLE)
                             .copyOnDeath()
                             .build());
+
+    public static final Supplier<AttachmentType<Double>> PLAYER_JINGJI_coefficient =
+            ATTACHMENT_TYPES.register("player_jingji_coefficient", () ->
+                    AttachmentType.builder(() -> 0.1)
+                            .serialize(Codec.DOUBLE)
+                            .sync(ByteBufCodecs.DOUBLE)
+                            .copyOnDeath()
+                            .build());
+    public static final Supplier<AttachmentType<Double>> SHOP_coefficient =
+            ATTACHMENT_TYPES.register("shop_coefficient", () ->
+                    AttachmentType.builder(() -> 1.0)
+                            .serialize(Codec.DOUBLE)
+                            .sync(ByteBufCodecs.DOUBLE)
+                            .copyOnDeath()
+                            .build());
+
+
+
+
 
 
     /*这个是小镇的GDP*/
