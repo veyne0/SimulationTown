@@ -30,7 +30,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  * LDLib2 控件树两端各建一份、只同步数据绑定，所以列表用"固定槽位 + S2C 绑定"渲染：
  * 槽位比候选多就整行隐藏（同 build_block_GUI 卡片分页的做法），一页放不下的翻页看。</p>
  */
-@EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "simulation_town")
 public class npc_hire_ui {
 
     /** 每页槽位数 */

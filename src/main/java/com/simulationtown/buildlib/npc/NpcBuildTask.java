@@ -158,7 +158,7 @@ public final class NpcBuildTask {
             return null;
         }
 
-        List<BlockData> blocks = parseBuilding(id);
+        List<BlockData> blocks = parseBuilding(id, building.getPackPath());
         if (blocks == null || blocks.isEmpty()) {
             BuildLib.LOGGER.warn("[NPC任务] 指派失败: \"{}\" 解析不到可放方块", id);
             return null;
@@ -321,17 +321,39 @@ public final class NpcBuildTask {
         return wasStuck ? missingItem : null;
     }
 
-    private static List<BlockData> parseBuilding(String buildingId) {
+    /**
+     * 建筑蓝图解析. packPath 非空 = 从建筑包 zip 读 (内部 entry: category/name.nbt);
+     * null/空 = 旧散装文件 (根目录/category/name.nbt). 失败返回 null.
+     */
+    private static List<BlockData> parseBuilding(String buildingId, String packPath) {
         int slash = buildingId.indexOf('/');
         if (slash <= 0 || slash == buildingId.length() - 1) return null;
-        Path path = BuildingScanner.resolveNbtPath(new com.buildlib.structure.BuildingInfo(
-            buildingId.substring(0, slash), buildingId.substring(slash + 1)));
-        if (path == null || !Files.exists(path)) {
-            BuildLib.LOGGER.warn("[NPC任务] nbt 文件不存在: {} ({})", buildingId, path);
-            return null;
-        }
+        String cat = buildingId.substring(0, slash);
+        String name = buildingId.substring(slash + 1);
         try {
-            CompoundTag root = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
+            CompoundTag root;
+            if (packPath != null && !packPath.isBlank()) {
+                // 建筑包 (zip) 来源
+                Path zip = com.buildlib.structure.BuildingScanner.resolvePackPath(packPath);
+                if (zip == null) {
+                    BuildLib.LOGGER.warn("[NPC任务] 建筑包不存在: {}", packPath);
+                    return null;
+                }
+                byte[] data = com.buildlib.structure.BuildingScanner.readPackNbtBytes(zip, cat, name);
+                if (data == null) {
+                    BuildLib.LOGGER.warn("[NPC任务] 包内建筑不存在: {}!/{}", zip, buildingId);
+                    return null;
+                }
+                root = StructureNbtParser.readNbtAuto(data);
+            } else {
+                // 旧散装文件来源 (内置建筑解包 / 手工放置)
+                Path path = BuildingScanner.resolveNbtPath(new com.buildlib.structure.BuildingInfo(cat, name));
+                if (path == null || !Files.exists(path)) {
+                    BuildLib.LOGGER.warn("[NPC任务] nbt 文件不存在: {} ({})", buildingId, path);
+                    return null;
+                }
+                root = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
+            }
             List<BlockData> list = new ArrayList<>(StructureNbtParser.parseBlocks(root));
             list.removeIf(b -> b.state().isAir());
             list.sort(Comparator.comparingInt((BlockData b) -> b.pos().getY())

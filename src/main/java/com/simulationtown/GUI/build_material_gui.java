@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 管理方块/免扣材料已过滤, 放掉的不算, 所以这里看到的"还差 N 个"就是真实缺口.
  * 每页 6 行, 数量多的排前面. 图标/文字全部 itemStackS2C / componentS2C 服务端现算.</p>
  */
-@EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "simulation_town")
 public class build_material_gui {
 
     public static final ResourceLocation UI_ID =

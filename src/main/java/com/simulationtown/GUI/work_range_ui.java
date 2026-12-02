@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>会话来自 {@link #SESSIONS} (服务端, 点入口按钮时写入管理方块坐标)。</p>
  */
-@EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "simulation_town")
 public class work_range_ui {
 
     public static final ResourceLocation UI_ID =

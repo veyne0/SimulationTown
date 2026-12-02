@@ -34,7 +34,7 @@ import java.util.UUID;
  * 右键时把"我在跟哪个 NPC 说话"写进玩家附件（{@link SimulationTown#NPC_TALKING}），
  * 附件是同步的，客户端也读得到，界面两边就都能找到同一个 NPC。</p>
  */
-@EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "simulation_town")
 public class npc_GUI {
 
     /** 这个界面的注册 id，客户端/服务端靠它找到同一份界面工厂。 */
@@ -170,7 +170,8 @@ public class npc_GUI {
         openBag.layout(l -> l.width(84).height(18));
         openBag.setOnServerClick(e -> {
             if (npc != null && player instanceof ServerPlayer sp) {
-                npc.openInventoryFor(sp);   // 换成箱子界面
+                // 装备(盔甲/主手/副手) + NPC 背包 + 玩家背包, 白玻璃主题统一界面
+                npc_inventory_gui.open(sp, npc);
             }
         });
         row.addChild(openBag);

@@ -14,7 +14,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 import static com.simulationtown.NPC.NPC.NPC_STATE;
 
-@EventBusSubscriber(modid = "simulation_town", value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "simulation_town", value = Dist.CLIENT)
 public class NPC_render {
     public static int skincount=10;
     @SubscribeEvent

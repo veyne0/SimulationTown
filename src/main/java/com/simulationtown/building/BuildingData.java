@@ -27,6 +27,15 @@ public interface BuildingData {
     /** 这个管理方块自己的坐标 (任务持久化后按坐标找回 BE) */
     BlockPos getBindPos();
 
+    /**
+     * 建筑包 (zip) 来源: 建造这个建筑时使用的建筑包 zip 文件名.
+     * 默认 = 全镇当前选中的建筑包 (BuildPackManager); 未选择包时为 null (旧散装文件模式).
+     * NpcBuildTask/NpcBuildApi 解析建筑 nbt/伴生 json 时按它分流 zip / 散装.
+     */
+    default String getPackPath() {
+        return BuildPackManager.currentPack();
+    }
+
 
 
     void settown(BlockPos bp);

@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * (MONEY_INPUT), 点确认时 OP 校验 → {@link centerBlockEntity#add_jinji} 加钱
  * (玩家没放小镇中心时直接加 PLAYER_JINGJI 附件, 效果一样).
  */
-@EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "simulation_town")
 public class buildlib_config_gui {
 
     public static final ResourceLocation UI_ID =

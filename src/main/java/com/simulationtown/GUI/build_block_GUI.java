@@ -14,14 +14,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
-import com.simulationtown.building.build_import;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -81,29 +79,36 @@ public final class build_block_GUI {
         return entries;
     }
 
-    /** 真正读盘：扫目录 + 给每个文件补尺寸/方块数/价格。2 秒最多跑一次。 */
+    /** 真正读盘：扫当前建筑包 zip + 给每个建筑补尺寸/方块数/价格。2 秒最多跑一次。 */
     private static void rebuild() {
         List<Entry> out = new ArrayList<>();
-        for (BuildingInfo bi : BuildingScanner.scanAll(ROOT_DIR, CATEGORIES)) {
-            Path p = BuildingScanner.resolveNbtPath(ROOT_DIR, bi);
-            if (p == null) continue;
-            Meta meta = metaOf(p);
+        Path pack = com.simulationtown.building.BuildPackManager.currentPackPath();
+        if (pack == null) {          // 未选包: 列表为空, title 提示去选包
+            entries = out;
+            return;
+        }
+        for (BuildingInfo bi : BuildingScanner.scanZip(pack, CATEGORIES)) {
+            Meta meta = metaOf(pack, bi.category(), bi.name());
             // 价格在伴生 json（"cost" 字段），没有 = 0 免费。json 小，rebuild 本身有 2 秒缓存
             double cost = com.simulationtown.buildlib.api.NpcBuildApi.costFor(bi.category() + "/" + bi.name());
-            out.add(new Entry(bi.category(), bi.name(), p.toString(), meta.size(), meta.blocks(), cost));
+            out.add(new Entry(bi.category(), bi.name(), pack.toString(), meta.size(), meta.blocks(), cost));
         }
         entries = out;
     }
 
-    /** 尺寸和方块数：buildlib 只有「读 nbt + 解析方块列表」的 API，尺寸由方块坐标自己算。 */
-    private static Meta metaOf(Path path) {
+    /**
+     * 尺寸和方块数：buildlib 只有「读 nbt + 解析方块列表」的 API，尺寸由方块坐标自己算。
+     * 来源是建筑包 zip (pack!/category/name.nbt)，缓存 key 用 包名|分类|建筑名。
+     */
+    private static Meta metaOf(Path pack, String category, String name) {
         try {
-            long modified = Files.getLastModifiedTime(path).toMillis();
-            String key = path + "|" + modified;      // 文件一改，key 就变，自动重新解析
+            String key = pack.getFileName() + "|" + category + "|" + name;
             Meta cached = META_CACHE.get(key);
             if (cached != null) return cached;
 
-            CompoundTag tag = StructureNbtParser.readNbtAuto(BuildingScanner.readNbtBytes(path));
+            byte[] data = BuildingScanner.readPackNbtBytes(pack, category, name);
+            if (data == null) return new Meta("?", 0);
+            CompoundTag tag = StructureNbtParser.readNbtAuto(data);
             List<BlockData> blocks = StructureNbtParser.parseBlocks(tag);
             if (blocks.isEmpty()) {
                 // 有些 nbt 外面多包了一层，buildlib 自己有解包方法
@@ -191,10 +196,11 @@ public final class build_block_GUI {
 
     public static ModularUI create(BlockUIMenuType.BlockUIHolder holder) {
 
-        // 当前选中的分类 + 页码。按钮点击都发到服务端执行，所以状态以服务端为准；
+        // 当前选中的分类 + 页码 + 页面模式。按钮点击都发到服务端执行，所以状态以服务端为准；
         // 客户端要靠隐藏 Label 的绑定才知道现在选的是哪个分类（拼 nbt 路径用）。
         final String[] selected = {CATEGORIES[0]};
         final int[] page = {0};
+        final String[] mode = {"list"};   // list=建筑列表 / pack=选包页
 
         UIElement root = new UIElement();
         root.layout(l -> l.flexDirection(FlexDirection.ROW).width(320).height(196).paddingAll(6).gapAll(8));
@@ -222,13 +228,12 @@ public final class build_block_GUI {
         btnRefresh.setOnServerClick(e -> cacheAt = 0L); // 让下一次扫描重新读盘
         sidebar.addChild(btnRefresh);
 
-        // 导入：选一个 .nbt 文件，判断分类后复制进游戏目录的分类文件夹。
-        // 用 setOnClick（客户端）而不是 setOnServerClick —— Swing 文件选择框只在客户端有。
-        Button btnImport = new Button();
-        btnImport.setText("导入");
-        btnImport.layout(l -> l.widthPercent(100).height(15));
-        btnImport.setOnClick(e -> new build_import().daoru());
-        sidebar.addChild(btnImport);
+        // 选建筑包：建筑文件夹只放 zip 包，这里切换当前包（全镇生效，记住在 _current_pack.txt）
+        Button btnPack = new Button();
+        btnPack.setText("选包");
+        btnPack.layout(l -> l.widthPercent(100).height(15));
+        btnPack.setOnServerClick(e -> mode[0] = "pack");
+        sidebar.addChild(btnPack);
 
         // ---------- 右：卡片列表（点卡片进预览）----------
         UIElement content = new UIElement();
@@ -237,7 +242,9 @@ public final class build_block_GUI {
         Label title = new Label();
         title.layout(l -> l.height(13));
         title.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
-                "建筑 - " + categoryName(selected[0]) + "（" + countOf(selected[0]) + "）")).build());
+                com.simulationtown.building.BuildPackManager.currentPackPath() == null
+                        ? "建筑 - 请先点「选包」选择建筑包"
+                        : "建筑 - " + categoryName(selected[0]) + "（" + countOf(selected[0]) + "）")).build());
         content.addChild(title);
 
         Label hint = new Label();
@@ -303,12 +310,21 @@ public final class build_block_GUI {
                     if (n.isEmpty() || cat.isEmpty()) return;
                     String required = MANAGER_BLOCK.get(cat);
                     if (required == null) return;
-                    Path path = BuildingScanner.resolveNbtPath(ROOT_DIR, new BuildingInfo(cat, n));
-                    if (path == null) return;
+                    // 建筑在包 zip 里: 读出 nbt 直接开预览 (不落盘)
+                    Path pack = com.simulationtown.building.BuildPackManager.currentPackPath();
+                    if (pack == null) return;
+                    byte[] data = BuildingScanner.readPackNbtBytes(pack, cat, n);
+                    if (data == null) return;
+                    CompoundTag tag;
+                    try {
+                        tag = StructureNbtParser.readNbtAuto(data);
+                    } catch (Exception ex) {
+                        return;
+                    }
                     // 第 2 参数 "分类/文件名"：建造完成事件里原样传回，用来写回方块实体
                     // 第 3 参数：管理方块，nbt 里没有它 → 客户端不开预览，服务端也拒绝建造
                     // 第 4 参数 managerOnly：只放管理方块（本体等玩家雇佣 NPC 逐块盖）
-                    BuildLibApi.openPreview(path.toString(), cat + "/" + n, required, true);
+                    BuildLibApi.openPreviewNbt(tag, cat + "/" + n, required, true);
                 });
 
                 rowEl.addChild(card);
@@ -337,8 +353,139 @@ public final class build_block_GUI {
         footer.addChildren(btnPrev, pageLabel, btnNext);
         content.addChild(footer);
 
-        root.addChildren(sidebar, content);
+        // ---------- 选包页 (默认隐藏, 点「选包」切过来) ----------
+        // 一页一个包: 图标(png) / 名字 / 作者+描述(json) / 选择按钮 + 分页
+        UIElement packPage = new UIElement();
+        packPage.layout(l -> l.flexDirection(FlexDirection.COLUMN).flexGrow(1).heightPercent(100)
+                .paddingAll(6).gapAll(3));
+        packPage.addClass("panel_bg");
+        packPage.setDisplay(false);
+
+        final List<String> packs = com.simulationtown.building.BuildPackManager.listPacks();
+        final int[] packIdx = {0};
+
+        // 包图标 (zip 内同名 png; 没有则占位灰框) — 客户端 applyPackIcon, 由底部隐藏同步 Label 触发
+        UIElement packIcon = new UIElement();
+        packIcon.layout(l -> l.width(64).height(64));
+
+        Label packNameL = new Label();
+        packNameL.layout(l -> l.height(12));
+        packNameL.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
+                packAt(packs, packIdx[0]) == null ? "（没有建筑包）"
+                        : com.simulationtown.building.BuildPackManager.packMeta(packAt(packs, packIdx[0])).name()
+                        + (packAt(packs, packIdx[0]).equals(com.simulationtown.building.BuildPackManager.currentPack())
+                                ? "（当前）" : ""))).build());
+
+        Label packAuthorL = new Label();
+        packAuthorL.layout(l -> l.height(10));
+        packAuthorL.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
+                packAt(packs, packIdx[0]) == null ? ""
+                        : "作者：" + com.simulationtown.building.BuildPackManager.packMeta(packAt(packs, packIdx[0])).author())).build());
+        Label packDescL = new Label();
+        packDescL.layout(l -> l.height(24));
+        packDescL.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
+                packAt(packs, packIdx[0]) == null ? ""
+                        : "描述：" + com.simulationtown.building.BuildPackManager.packMeta(packAt(packs, packIdx[0])).description())).build());
+
+        Button btnSelect = new Button();
+        btnSelect.setText("选择此包");
+        btnSelect.layout(l -> l.widthPercent(100).height(15));
+        btnSelect.setOnServerClick(e -> {
+            String name = packAt(packs, packIdx[0]);
+            if (name == null) return;
+            com.simulationtown.building.BuildPackManager.setPack(name);
+            cacheAt = 0L;          // 换包后重建列表
+            mode[0] = "list";      // 回建筑列表
+        });
+
+        // 分页 footer
+        UIElement packFooter = new UIElement();
+        packFooter.layout(l -> l.flexDirection(FlexDirection.ROW).widthPercent(100).height(14).gapAll(4));
+        Button pPrev = new Button();
+        pPrev.setText("<");
+        pPrev.layout(l -> l.width(20).height(14));
+        pPrev.setOnServerClick(e -> packIdx[0] = Math.max(0, packIdx[0] - 1));
+        Label pPageL = new Label();
+        pPageL.layout(l -> l.flexGrow(1).height(14));
+        pPageL.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
+                packs.isEmpty() ? "0 / 0"
+                        : (packIdx[0] + 1) + " / " + packs.size())).build());
+        Button pNext = new Button();
+        pNext.setText(">");
+        pNext.layout(l -> l.width(20).height(14));
+        pNext.setOnServerClick(e -> packIdx[0] = Math.min(packs.size() - 1, packIdx[0] + 1));
+        Button pBack = new Button();
+        pBack.setText("返回");
+        pBack.layout(l -> l.width(34).height(14));
+        pBack.setOnServerClick(e -> mode[0] = "list");
+        packFooter.addChildren(pPrev, pPageL, pNext, pBack);
+
+        // 隐藏同步 Label: 把当前页包名推给客户端, 收到时刷新图标 (首次同步也会触发)
+        Label packSync = new Label();
+        packSync.setVisible(false);
+        packSync.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
+                packAt(packs, packIdx[0]) == null ? "" : packAt(packs, packIdx[0])))
+                .onRemoteSyncReceived(c -> applyPackIcon(packIcon, c.getString())).build());
+
+        packPage.addChildren(packIcon, packNameL, packAuthorL, packDescL, btnSelect, packFooter, packSync);
+
+        // 页面显隐: mode 推给两端, 收到值时切换 (setDisplay = 不占布局, 和 centerblock 同款)
+        Label modeLabel = new Label();
+        modeLabel.setVisible(false);
+        modeLabel.bind(DataBindingBuilder.componentS2C(() -> Component.literal(mode[0]))
+                .onRemoteSyncReceived(c -> {
+                    boolean packMode = "pack".equals(c.getString());
+                    content.setDisplay(!packMode);
+                    packPage.setDisplay(packMode);
+                }).build());
+
+        root.addChildren(sidebar, content, packPage, modeLabel);
         GuiTheme.apply(root);
         return ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.GDP)), holder.player);
+    }
+
+    // ---------------- 选包页辅助 ----------------
+
+    /** 第 idx 个包名 (越界/无包返回 null). */
+    private static String packAt(List<String> packs, int idx) {
+        if (packs == null || packs.isEmpty() || idx < 0 || idx >= packs.size()) return null;
+        return packs.get(idx);
+    }
+
+    /** 已配好的包图标纹理模板 (packName → SpriteTexture, 客户端). */
+    private static final Map<String, com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture> ICON_TEX = new HashMap<>();
+    private static int iconSeq = 0;
+
+    /**
+     * 把包图标 (zip 内同名 png/jpg) 注册成动态纹理并设为元素背景 (纯客户端).
+     * 没有图标 / 图片解不开 → 半透明占位框.
+     */
+    private static void applyPackIcon(UIElement box, String packName) {
+        var meta = com.simulationtown.building.BuildPackManager.packMeta(packName);
+        byte[] png = meta == null ? null : meta.icon();
+        if (png == null) {
+            box.style(s -> s.background(new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(0x30FFFFFF)));
+            return;
+        }
+        var tex = ICON_TEX.computeIfAbsent(packName, k -> {
+            try {
+                var img = com.mojang.blaze3d.platform.NativeImage
+                        .read(new java.io.ByteArrayInputStream(png));
+                int w = img.getWidth(), h = img.getHeight();
+                var dyn = new net.minecraft.client.renderer.texture.DynamicTexture(img);
+                var rl = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                        "simulation_town", "pack_icon_" + (iconSeq++));
+                net.minecraft.client.Minecraft.getInstance().getTextureManager().register(rl, dyn);
+                // 声明 sprite 区域 = 整张图 (不设的话 SpriteTexture 默认 0 区域会画不出来)
+                return com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture.of(rl).setSprite(0, 0, w, h);
+            } catch (Exception e) {
+                return null;
+            }
+        });
+        if (tex == null) {
+            box.style(s -> s.background(new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(0x30FFFFFF)));
+            return;
+        }
+        box.style(s -> s.background(tex.copy()));
     }
 }

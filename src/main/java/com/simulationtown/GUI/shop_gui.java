@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>打开时服务端把货架读进会话 ({@link #SESSIONS}), 商品图标用 itemStackS2C 推给客户端,
  * 价格/按钮走 componentS2C + setOnServerClick — 和 npc_hire_ui 同一套模式.</p>
  */
-@EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "simulation_town")
 public class shop_gui {
 
     public static final ResourceLocation UI_ID =

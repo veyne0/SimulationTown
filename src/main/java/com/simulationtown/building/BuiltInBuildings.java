@@ -7,23 +7,20 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
 import java.io.InputStream;
-import java.net.URI;
-import java.net.URL;
-import java.nio.file.FileSystem;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Collections;
-import java.util.Map;
-import java.util.stream.Stream;
 
-/*AI写的类，用于打包建筑资源*/
+/*AI写的类，用于释放内置建筑资源。
+ * resources 里直接放做好的 官方建筑包.zip (simulation_town/buildings/官方建筑包.zip),
+ * 启动时原样复制到游戏目录的建筑文件夹 (simulation_town_buliding), 每次覆盖 ——
+ * 官方包内容以模组 jar 为准; 玩家自定义建筑放自己的 zip 包, 命名不同即互不影响. */
 @EventBusSubscriber(modid = SimulationTown.MOD_ID)
 public final class BuiltInBuildings {
 
-    private static final String RESOURCE_ROOT = "/simulation_town/buildings";
-    private static final String[] CATEGORIES = {"residence", "agriculture", "industry", "special"};
+    /** classpath 里 zip 的位置 (resources 下). */
+    private static final String RESOURCE_ZIP = "/simulation_town/buildings/官方建筑包.zip";
+    /** 释放目标文件名 (选包界面按这个名字显示). */
+    private static final String PACK_NAME = "官方建筑包.zip";
 
     private BuiltInBuildings() {}
 
@@ -36,59 +33,23 @@ public final class BuiltInBuildings {
         }
     }
 
-    // ======== 实际释放逻辑 ========
-
-    /** 启动释放入口: 逐分类把 classpath 里的 nbt/json 拷到游戏目录, 返回本次新释放的文件数 */
+    /** 启动释放入口: 把 resources 里的官方建筑包 zip 复制到建筑文件夹 (覆盖), 返回释放字节数 */
     public static int deployAll() {
-        int total = 0;
-        for (String category : CATEGORIES) {
-            Path targetDir = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()
-                .resolve(BuildingScanner.DEFAULT_ROOT_DIR)
-                .resolve(category);
-            try {
-                total += copyCategory(category, targetDir);
-            } catch (Throwable t) {
-                SimulationTown.LOGGER.warn("[内置建筑] 分类 {} 释放失败: {}", category, t.toString());
+        Path target = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()
+            .resolve(BuildingScanner.DEFAULT_ROOT_DIR)
+            .resolve(PACK_NAME);
+        try (InputStream in = BuiltInBuildings.class.getResourceAsStream(RESOURCE_ZIP)) {
+            if (in == null) {
+                SimulationTown.LOGGER.warn("[内置建筑] resources 里没有 {} (跳过释放)", RESOURCE_ZIP);
+                return 0;
             }
+            Files.createDirectories(target.getParent());
+            Files.copy(in, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception ex) {
+            SimulationTown.LOGGER.warn("[内置建筑] 写包失败 {}: {}", target, ex.toString());
+            return 0;
         }
-        if (total > 0) {
-            SimulationTown.LOGGER.info("[内置建筑] 本次共释放 {} 个内置建筑", total);
-        }
-        return total;
-    }
-
-    /** 把 classpath 里 simulation_town/buildings/&lt;category&gt;/ 的所有文件拷到 targetDir, 返回新释放数 */
-    private static int copyCategory(String category, Path targetDir) throws Exception {
-        URL url = BuiltInBuildings.class.getResource(RESOURCE_ROOT + "/" + category);
-        if (url == null) return 0;
-        URI uri = url.toURI();
-        // dev 环境 resources 是磁盘目录 (file:), 打包后在 jar 里 (jar:) — 两种都要支持
-        if ("jar".equals(uri.getScheme())) {
-            try (FileSystem fs = FileSystems.newFileSystem(uri, Collections.emptyMap())) {
-                return copyAll(fs.getPath(RESOURCE_ROOT + "/" + category), targetDir);
-            }
-        }
-        return copyAll(Paths.get(uri), targetDir);
-    }
-
-    /** 拷贝 srcDir 下所有 .nbt/.json 到 targetDir (已存在的跳过), 返回新释放数 */
-    private static int copyAll(Path srcDir, Path targetDir) throws Exception {
-        int n = 0;
-        try (Stream<Path> list = Files.list(srcDir)) {
-            for (Path src : list.toList()) {
-                String name = src.getFileName().toString();
-                // nbt 是建筑本体, json 是伴生配置 (职业要求等), 一起释放
-                if (!name.endsWith(".nbt") && !name.endsWith(".json")) continue;
-                Path dest = targetDir.resolve(name);
-                if (Files.exists(dest)) continue;   // 不覆盖: 玩家改过的或已释放过的
-                Files.createDirectories(targetDir);
-                try (InputStream in = Files.newInputStream(src)) {
-                    Files.copy(in, dest);
-                }
-                SimulationTown.LOGGER.info("[内置建筑] 释放: {}", targetDir.getParent().getFileName() + "/" + name);
-                n++;
-            }
-        }
-        return n;
+        SimulationTown.LOGGER.info("[内置建筑] 释放官方建筑包: {}", target);
+        return 1;
     }
 }

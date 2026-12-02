@@ -94,21 +94,32 @@ public final class NpcBuildApi {
 
     /**
      * 读取建筑伴生 json (与建筑 nbt 同目录同名, 如 "agriculture/养鸡场.json").
+     * 按 {@link com.simulationtown.building.BuildData#getPackPath()} 分流:
+     * 有建筑包 → 从 zip 内读条目; 无 → 旧散装文件.
      * 没有伴生 json / 读取出错返回 null, 调用方走默认值.
      */
     private static com.google.gson.JsonObject configFor(String buildingId) {
         if (buildingId == null || buildingId.isEmpty()) return null;
         int slash = buildingId.indexOf('/');
         if (slash <= 0 || slash == buildingId.length() - 1) return null;
-        java.nio.file.Path json = com.buildlib.structure.BuildingScanner.companionFile(
-                new com.buildlib.structure.BuildingInfo(
-                        buildingId.substring(0, slash), buildingId.substring(slash + 1)), ".json");
-        if (json == null || !java.nio.file.Files.exists(json)) return null;
+        String cat = buildingId.substring(0, slash);
+        String name = buildingId.substring(slash + 1);
         try {
+            String packPath = com.simulationtown.building.BuildPackManager.currentPack();
+            if (packPath != null && !packPath.isBlank()) {
+                java.nio.file.Path zip = com.buildlib.structure.BuildingScanner.resolvePackPath(packPath);
+                if (zip == null) return null;
+                String text = com.buildlib.structure.BuildingScanner.readPackCompanion(zip, cat, name, ".json");
+                if (text == null) return null;
+                return com.google.gson.JsonParser.parseString(text).getAsJsonObject();
+            }
+            java.nio.file.Path json = com.buildlib.structure.BuildingScanner.companionFile(
+                    new com.buildlib.structure.BuildingInfo(cat, name), ".json");
+            if (json == null || !java.nio.file.Files.exists(json)) return null;
             return com.google.gson.JsonParser.parseString(
                     java.nio.file.Files.readString(json)).getAsJsonObject();
         } catch (Exception e) {
-            com.buildlib.BuildLib.LOGGER.warn("[NPC任务] 读取建筑配置失败: {}", json, e);
+            com.buildlib.BuildLib.LOGGER.warn("[NPC任务] 读取建筑配置失败: {}", buildingId, e);
             return null;
         }
     }

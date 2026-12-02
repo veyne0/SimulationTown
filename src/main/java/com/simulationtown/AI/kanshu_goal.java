@@ -93,10 +93,11 @@ public class kanshu_goal extends Goal {
                 if(ibe.i_work_pos_first !=null && ibe.i_work_pos_end !=null){
                     for (BlockPos pos : BlockPos.betweenClosed(ibe.i_work_pos_first,ibe.i_work_pos_end)){
                         if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(Blocks.OAK_LOG)) {
-                            if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(Blocks.OAK_LEAVES)){
 
-                            }
                             return pos.immutable();
+
+
+
                         }
                     }
                 }
