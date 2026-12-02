@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.EnumSet;
-/*  这个是构石 ，到时候必须重写*/
+/*  这个到时候可能要重写*/
 public class kanshu_goal extends Goal {
     public NPC npc;
     public BlockPos work_pos;
@@ -93,6 +93,9 @@ public class kanshu_goal extends Goal {
                 if(ibe.i_work_pos_first !=null && ibe.i_work_pos_end !=null){
                     for (BlockPos pos : BlockPos.betweenClosed(ibe.i_work_pos_first,ibe.i_work_pos_end)){
                         if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(Blocks.OAK_LOG)) {
+                            if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(Blocks.OAK_LEAVES)){
+
+                            }
                             return pos.immutable();
                         }
                     }
