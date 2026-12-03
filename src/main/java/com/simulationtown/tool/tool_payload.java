@@ -90,7 +90,7 @@ public class tool_payload {
         }
     }
 
-    @EventBusSubscriber(modid = "simulation_town", bus = EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid = "simulation_town")
     public static final class Reg {
 
         @SubscribeEvent
