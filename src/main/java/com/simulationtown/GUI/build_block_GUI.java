@@ -393,6 +393,7 @@ public final class build_block_GUI {
         btnSelect.setOnServerClick(e -> {
             String name = packAt(packs, packIdx[0]);
             if (name == null) return;
+            if (name.equals(com.simulationtown.building.BuildPackManager.currentPack())) return;   // 已是当前包, 不动
             com.simulationtown.building.BuildPackManager.setPack(name);
             cacheAt = 0L;          // 换包后重建列表
             mode[0] = "list";      // 回建筑列表
@@ -420,12 +421,22 @@ public final class build_block_GUI {
         pBack.setOnServerClick(e -> mode[0] = "list");
         packFooter.addChildren(pPrev, pPageL, pNext, pBack);
 
-        // 隐藏同步 Label: 把当前页包名推给客户端, 收到时刷新图标 (首次同步也会触发)
+        // 隐藏同步 Label: 把当前页包名 (含"（当前）"标记) 推给客户端,
+        // 收到时刷新图标 + 切换选择按钮文案
         Label packSync = new Label();
         packSync.setVisible(false);
         packSync.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
-                packAt(packs, packIdx[0]) == null ? "" : packAt(packs, packIdx[0])))
-                .onRemoteSyncReceived(c -> applyPackIcon(packIcon, c.getString())).build());
+                packAt(packs, packIdx[0]) == null ? ""
+                        : packAt(packs, packIdx[0])
+                        + (packAt(packs, packIdx[0]).equals(com.simulationtown.building.BuildPackManager.currentPack())
+                                ? "（当前）" : "")))
+                .onRemoteSyncReceived(c -> {
+                    String s = c.getString();
+                    boolean cur = s.endsWith("（当前）");
+                    String name = cur ? s.substring(0, s.length() - "（当前）".length()) : s;
+                    applyPackIcon(packIcon, name);
+                    btnSelect.setText(cur ? "当前已选择此建筑包" : "选择此包");
+                }).build());
 
         packPage.addChildren(packIcon, packNameL, packAuthorL, packDescL, btnSelect, packFooter, packSync);
 
@@ -463,6 +474,8 @@ public final class build_block_GUI {
     private static void applyPackIcon(UIElement box, String packName) {
         var meta = com.simulationtown.building.BuildPackManager.packMeta(packName);
         byte[] png = meta == null ? null : meta.icon();
+        com.simulationtown.SimulationTown.LOGGER.info("[选包图标] pack={} meta={} iconBytes={}",
+                packName, meta != null, png == null ? -1 : png.length);   // 诊断: 图标为何没显示
         if (png == null) {
             box.style(s -> s.background(new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(0x30FFFFFF)));
             return;
@@ -472,6 +485,7 @@ public final class build_block_GUI {
                 var img = com.mojang.blaze3d.platform.NativeImage
                         .read(new java.io.ByteArrayInputStream(png));
                 int w = img.getWidth(), h = img.getHeight();
+                com.simulationtown.SimulationTown.LOGGER.info("[选包图标] 解码成功 {}x{}", w, h);
                 var dyn = new net.minecraft.client.renderer.texture.DynamicTexture(img);
                 var rl = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
                         "simulation_town", "pack_icon_" + (iconSeq++));
@@ -479,6 +493,7 @@ public final class build_block_GUI {
                 // 声明 sprite 区域 = 整张图 (不设的话 SpriteTexture 默认 0 区域会画不出来)
                 return com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture.of(rl).setSprite(0, 0, w, h);
             } catch (Exception e) {
+                com.simulationtown.SimulationTown.LOGGER.warn("[选包图标] 解码/注册失败: {}", e.toString());
                 return null;
             }
         });

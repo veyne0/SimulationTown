@@ -3,6 +3,8 @@ package com.simulationtown.building;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
+import java.util.UUID;
+
 public interface BuildingData {
     String getEmployNpc();
     String getBuilderName();
@@ -39,4 +41,6 @@ public interface BuildingData {
 
 
     void settown(BlockPos bp);
+
+    void set_player_UUID(UUID ud);
 }

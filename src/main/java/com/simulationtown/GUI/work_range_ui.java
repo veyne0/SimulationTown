@@ -155,10 +155,10 @@ public class work_range_ui {
         btnSelect.layout(l -> l.width(232 - 16).height(18));
         btnSelect.setOnServerClick(e -> {
             if (!(player instanceof ServerPlayer sp)) return;
-            tool_.start_xuanqu(sp.getUUID());
+            tool_.start_xuanqu(sp);   // 重载: 进模式 + 把状态推给客户端 (tool_render 画线框)
             FEEDBACK.remove(sp.getUUID());
             sp.displayClientMessage(Component.literal(
-                    "已进入选区模式：左键 = 第一个点，右键 = 第二个点；选完重新打开本界面点「保存」")
+                    "已进入选区模式：左键 = 第一个点，右键 = 第二个点（可对空气点击）；可反复改选，选完按 ALT 直接确定")
                     .withStyle(ChatFormatting.GREEN), false);
             sp.closeContainer();   // 界面开着点不了方块, 直接帮玩家关掉
         });
@@ -168,7 +168,7 @@ public class work_range_ui {
         Label hint = new Label();
         hint.layout(l -> l.height(11));
         hint.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
-                "左键选第一个点，右键选第二个点，选完回来点保存")
+                "左键/右键选点（可对空气），实时显示选区框，按 ALT 确定，或回来点确定")
                 .withStyle(ChatFormatting.GRAY)).build());
         root.addChild(hint);
 
@@ -186,7 +186,7 @@ public class work_range_ui {
         root.addChild(footer);
 
         Button btnSave = new Button();
-        btnSave.setText("保存");
+        btnSave.setText("确定选区");
         btnSave.layout(l -> l.width(50).height(18));
         btnSave.setOnServerClick(e -> {
             if (!(player instanceof ServerPlayer sp)) return;
@@ -197,20 +197,18 @@ public class work_range_ui {
                         .withStyle(ChatFormatting.RED));
                 return;
             }
-            // 选区优先: tool_ 的暂存两点齐了就直接写进管理方块 (set_pos 内部自带防护并清理)
-            boolean has1 = tool_.pos1.containsKey(id), has2 = tool_.pos2.containsKey(id);
-            if (!has1 && !has2) {
+            // 确定选区: 两点齐了就写进管理方块并退出选区模式 (confirm 内部自带防护)
+            if (!tool_.pos1.containsKey(id) && !tool_.pos2.containsKey(id)) {
                 feedback(sp, Component.literal("还没选区：点「开始选区」，左键/右键各选一个角")
                         .withStyle(ChatFormatting.RED));
                 return;
             }
-            if (!has1 || !has2) {
+            if (tool_.confirm(sp, level, pos)) {
+                feedback(sp, Component.literal("选区已确定并保存").withStyle(ChatFormatting.GREEN));
+            } else {
                 feedback(sp, Component.literal("还差一个点：点「开始选区」重新选")
                         .withStyle(ChatFormatting.RED));
-                return;
             }
-            tool_.set_pos(level, pos, id, sp);
-            feedback(sp, Component.literal("已保存").withStyle(ChatFormatting.GREEN));
         });
         footer.addChild(btnSave);
 

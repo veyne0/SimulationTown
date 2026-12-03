@@ -20,6 +20,8 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
     public BlockPos r_pos;
     public String resident_name;
 
+    public UUID r_player_UUID;
+
     public BlockPos r_town_pos;
 
     /** 建造时的旋转步数 (0~3), NPC 重建/重建预览用 */
@@ -62,6 +64,9 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
         if(this.r_town_pos!=null){
             tag.putLong("r_town_pos",this.r_town_pos.asLong());
         }
+        if(this.r_player_UUID!=null){
+            tag.putUUID("r_player_UUID",this.r_player_UUID);
+        }
 
     }
 
@@ -88,6 +93,9 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
         }
         if(tag.contains("r_town_pos")){
             this.r_town_pos=BlockPos.of(tag.getLong("r_town_pos"));
+        }
+        if(tag.contains("r_player_UUID")){
+            this.r_player_UUID=tag.getUUID("r_player_UUID");
         }
 
     }
@@ -213,6 +221,7 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
     public void set_resident_name(String n){
         if(!n.isEmpty()){
             this.resident_name=n;
+            this.setChanged();
         }
     }
     public void qingli_resident_name(){
@@ -227,6 +236,14 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
     public void settown(BlockPos bp){
         this.r_town_pos=bp;
 
+    }
+
+    public UUID get_r_player_UUID(){
+        return  r_player_UUID;
+    }
+    public void  set_player_UUID(UUID ud){
+        this.r_player_UUID=ud;
+        this.setChanged();
     }
 
 }

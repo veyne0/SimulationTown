@@ -22,6 +22,8 @@ public class agriculture_block_entity extends BlockEntity implements BuildingDat
     public BlockPos a_work_pos_first;
     public BlockPos a_work_pos_end;
 
+    public UUID a_player_UUID;
+
     /** 建造时的旋转步数 (0~3), NPC 重建/重建预览用 */
     public int a_rotation_steps = 0;
 
@@ -54,6 +56,9 @@ public class agriculture_block_entity extends BlockEntity implements BuildingDat
         }
         if(this.a_builder_UUID!=null){
             tag.putUUID("a_builder_UUID",this.a_builder_UUID);
+        }
+        if(this.a_player_UUID !=null){
+            tag.putUUID("a_player_UUID",this.a_player_UUID);
         }
 
 
@@ -108,6 +113,9 @@ public class agriculture_block_entity extends BlockEntity implements BuildingDat
         }
         if(tag.contains("a_work_pos_end")){
             this.a_work_pos_end=BlockPos.of(tag.getLong("a_work_pos_end"));
+        }
+        if(tag.contains("a_player_UUID")){
+            this.a_player_UUID=tag.getUUID("a_player_UUID");
         }
 
 
@@ -235,5 +243,13 @@ public class agriculture_block_entity extends BlockEntity implements BuildingDat
     public void settown(BlockPos bp){
         this.a_town_pos=bp;
 
+    }
+
+    public UUID get_a_player_UUID(){
+        return  a_player_UUID;
+    }
+    public void  set_player_UUID(UUID ud){
+        this.a_player_UUID=ud;
+        this.setChanged();
     }
 }

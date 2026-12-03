@@ -3,6 +3,7 @@ package com.simulationtown.Agriculture;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.simulationtown.GUI.agriculture_block_GUI;
+import com.simulationtown.special.special_block_entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -29,6 +30,15 @@ public class agriculture_block extends Block implements BlockUIMenuType.BlockUI,
 
     @Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if(!level.isClientSide){
+            if(level.getBlockEntity(pos) instanceof agriculture_block_entity abe){
+                if(abe.get_a_player_UUID()!=null){
+                    if(!abe.get_a_player_UUID().equals(player.getUUID())){
+                        return InteractionResult.FAIL;
+                    }
+                }
+            }
+        }
         if (!level.isClientSide) {
             BlockUIMenuType.openUI((ServerPlayer) player, pos);
         }

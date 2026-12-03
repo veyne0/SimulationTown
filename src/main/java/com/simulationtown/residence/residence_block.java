@@ -3,6 +3,7 @@ package com.simulationtown.residence;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.simulationtown.GUI.residence_block_GUI;
+import com.simulationtown.special.special_block_entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -29,6 +30,15 @@ public class residence_block extends Block implements BlockUIMenuType.BlockUI, E
 
     @Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if(!level.isClientSide){
+            if(level.getBlockEntity(pos) instanceof residence_block_entity rbe){
+                if(rbe.get_r_player_UUID()!=null){
+                    if(!rbe.get_r_player_UUID().equals(player.getUUID())){
+                        return InteractionResult.FAIL;
+                    }
+                }
+            }
+        }
         if (!level.isClientSide) {
             BlockUIMenuType.openUI((ServerPlayer) player, pos);
         }

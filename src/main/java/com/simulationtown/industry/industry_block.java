@@ -3,6 +3,7 @@ package com.simulationtown.industry;
 import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.simulationtown.GUI.industry_block_GUI;
+import com.simulationtown.special.special_block_entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -29,6 +30,15 @@ public class industry_block extends Block implements BlockUIMenuType.BlockUI, En
 
     @Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if(!level.isClientSide){
+            if(level.getBlockEntity(pos) instanceof industry_block_entity ibe){
+                if(ibe.get_i_player_UUID()!=null){
+                    if(!ibe.get_i_player_UUID().equals(player.getUUID())){
+                        return InteractionResult.FAIL;
+                    }
+                }
+            }
+        }
         if (!level.isClientSide) {
             BlockUIMenuType.openUI((ServerPlayer) player, pos);
         }

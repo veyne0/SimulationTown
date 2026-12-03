@@ -29,6 +29,16 @@ public class special_block extends Block implements BlockUIMenuType.BlockUI, Ent
 
     @Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if(!level.isClientSide){
+            if(level.getBlockEntity(pos) instanceof special_block_entity sbe){
+                if(sbe.get_s_player_UUID()!=null){
+                    if(!sbe.get_s_player_UUID().equals(player.getUUID())){
+                        return InteractionResult.FAIL;
+                    }
+                }
+                }
+        }
+
         if (!level.isClientSide) {
             BlockUIMenuType.openUI((ServerPlayer) player, pos);
         }

@@ -23,6 +23,8 @@ public class industry_block_entity extends BlockEntity implements  BuildingData 
     public BlockPos i_work_pos_first;
     public BlockPos i_work_pos_end;
 
+    public UUID i_player_UUID;
+
     /** 建造时的旋转步数 (0~3), NPC 重建/重建预览用 */
     public int i_rotation_steps = 0;
 
@@ -65,6 +67,9 @@ public class industry_block_entity extends BlockEntity implements  BuildingData 
         if (this.i_work_pos_end!=null){
             tag.putLong("i_work_pos_end",this.i_work_pos_end.asLong());
         }
+        if(this.i_player_UUID!=null){
+            tag.putUUID("i_player_UUID",this.i_player_UUID);
+        }
 
     }
 
@@ -92,6 +97,9 @@ public class industry_block_entity extends BlockEntity implements  BuildingData 
         }
         if(tag.contains("i_work_pos_end")){
             this.i_work_pos_end=BlockPos.of(tag.getLong("i_work_pos_end"));
+        }
+        if(tag.contains("i_player_UUID")){
+            this.i_player_UUID=tag.getUUID("i_player_UUID");
         }
     }
     public UUID i_get_builder_UUID(){
@@ -235,6 +243,15 @@ public class industry_block_entity extends BlockEntity implements  BuildingData 
     public void settown(BlockPos bp){
         this.i_town_pos=bp;
 
+    }
+
+
+    public UUID get_i_player_UUID(){
+        return  i_player_UUID;
+    }
+    public void  set_player_UUID(UUID ud){
+        this.i_player_UUID=ud;
+        this.setChanged();
     }
 }
 

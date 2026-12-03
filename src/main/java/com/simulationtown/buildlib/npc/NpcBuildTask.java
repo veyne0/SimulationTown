@@ -232,14 +232,12 @@ public final class NpcBuildTask {
         }
     }
 
-    /** 任务结束 (完成/取消) 后: 解除"建造中"标志; 临时 Builder 设回"无"; 有正式职业 (json job, 如 SHOPER) 的保留 */
+    /** 任务结束 (完成/取消) 后: 解除"建造中"标志; 临时 Builder 解除职业; 有正式职业 (如 SHOPER) 的不受影响 */
     private void restoreJobIfTemporary() {
         if (level.getEntity(npcUuid) instanceof NPC npc) {
             npc.set_npc_state(null);   // 任务结束, 解除建造中 (闲逛 Goal 恢复正常, watcher 同步回"空闲")
-            String formal = NpcBuildApi.jobFor(building.getBuildingId());
-            if (formal != null && !formal.isEmpty()) return;
             if ("Builder".equals(npc.job)) {
-                npc.unemploy_NPC();
+                npc.unemploy_NPC();   // 只清临时 Builder; 正式职业 (job != "Builder") 自然跳过
             }
         }
     }

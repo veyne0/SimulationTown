@@ -58,6 +58,7 @@ public class listen_event {
                 be.setRotationSteps(e.getRotationSteps());   // 旋转量持久化, NPC 重建用
                 be.setBuildFinished(false);
                 be.setCompletion(0.0);
+                be.set_player_UUID(e.getPlayer().getUUID());
                 if(e.getPlayer().getData(TOWN_CENTER)!=null){
                     be.settown(e.getPlayer().getData(TOWN_CENTER));
                 }
@@ -86,12 +87,14 @@ public class listen_event {
         if (e.getOwnerPlayer()==null) return;
 
 
+
         BlockEntity cbe=e.getLevel().getBlockEntity(bp);
 
         if (be instanceof BuildingData bd && !bd.isBuildFinished()) return;
 
         if (be instanceof residence_block_entity rbe ){
             if(cbe instanceof centerBlockEntity ce){
+                if(!rbe.get_r_player_UUID().equals(ce.getUUID())) return ;
                 rbe.sava_r_GDP(rbe.r_block_count*0.1);
                 ((centerBlockEntity) cbe).add_resident_building_count();
                 ce.GDP_manager.put(e.getManagerPos(),rbe.r_GDP);
@@ -101,6 +104,7 @@ public class listen_event {
         }
         if (be instanceof industry_block_entity ibe){
             if(cbe instanceof centerBlockEntity ce){
+                if(!ibe.get_i_player_UUID().equals(ce.getUUID())) return ;
                 ibe.sava_i_GDP(ibe.i_block_count * 0.1);
                 ce.GDP_manager.put(e.getManagerPos(),ibe.i_GDP);
             }
@@ -108,6 +112,7 @@ public class listen_event {
         }
         if (be instanceof agriculture_block_entity abe) {
            if(cbe instanceof centerBlockEntity ce){
+               if(!abe.get_a_player_UUID().equals(ce.getUUID())) return ;
                abe.sava_a_GDP(abe.a_block_count* 0.1);
                ce.GDP_manager.put(e.getManagerPos(),abe.a_GDP);
            }
