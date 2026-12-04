@@ -3,6 +3,7 @@ package com.simulationtown.AI;
 import com.simulationtown.NPC.NPC;
 import com.simulationtown.industry.industry_block_entity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -56,19 +57,19 @@ public class kanshu_goal extends Goal {
             if (!npc.getNavigation().isDone()) {
                 npc.getNavigation().stop();
             }
-
+        if(!npc.level().isClientSide && npc.tickCount %20 ==0){
             npc.swing(InteractionHand.MAIN_HAND);
 
+        }
 
             if (npc.tickCount % 20 == 0) {
 
-                npc.level().destroyBlock(work_pos, false);
 
-                ItemEntity item = new ItemEntity(npc.level(), work_pos.getX(), work_pos.getY(), work_pos.getZ(), new ItemStack(Items.OAK_LOG));
-                npc.level().addFreshEntity(item);
+                npc.level().destroyBlock(work_pos, true);
 
                 this.work_pos = null;
             }
+
         }
     }
     @Override
@@ -92,10 +93,9 @@ public class kanshu_goal extends Goal {
             if(be instanceof industry_block_entity ibe){
                 if(ibe.i_work_pos_first !=null && ibe.i_work_pos_end !=null){
                     for (BlockPos pos : BlockPos.betweenClosed(ibe.i_work_pos_first,ibe.i_work_pos_end)){
-                        if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(Blocks.OAK_LOG)) {
+                        if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(BlockTags.LOGS)|| npc.level().getBlockState(pos).is(BlockTags.LEAVES)) {
 
                             return pos.immutable();
-
 
 
                         }
