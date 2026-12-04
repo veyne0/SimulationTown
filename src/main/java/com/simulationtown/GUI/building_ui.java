@@ -28,6 +28,7 @@ import com.simulationtown.industry.industry_block_entity;
 import com.simulationtown.Agriculture.agriculture_block_entity;
 import com.simulationtown.special.special_block_entity;
 import com.simulationtown.towncenter.centerBlockEntity;
+import com.simulationtown.tool.tool_;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -93,7 +94,7 @@ public final class building_ui {
 
         // 住宅专属: 住户名 (服务端读 resident_name 推给客户端; 其他分类不绑定, 保持隐藏)
         Label resident = new Label();
-        resident.setVisible(false);   // 必须默认隐藏: Label 默认文本是 "Label", 不藏会在非住宅分类里泄漏一行
+        resident.setDisplay(false);   // 必须: setDisplay 才退出布局, setVisible 占位会叠空行把底行挤出去
 
         // 范围不能用普通字段读：building_box 只在服务端有，客户端这份 BE 是空的。
         // 和 catLabel 一样，塞进一个隐藏 Label，由服务端 supplier 拼成 "minX,minY,minZ,maxX,maxY,maxZ" 推过来。
@@ -105,7 +106,7 @@ public final class building_ui {
             return Component.literal(b.minX() + "," + b.minY() + "," + b.minZ() + ","
                     + b.maxX() + "," + b.maxY() + "," + b.maxZ());
         }).build());
-        boxLabel.setVisible(false);
+        boxLabel.setDisplay(false);
 
         // 显示范围：纯客户端（画线框），所以用 setOnClick
         Button btnShow = new Button();
@@ -202,16 +203,10 @@ public final class building_ui {
         buttons.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(6).height(18));
         buttons.addChildren(btnShow, btnDemolish);
 
-        root.addChildren(title, buildName, state, completion, builder, employ, resident, boxLabel);
-
-        // 完工后才显示的区域: 显示范围/拆除行 + 分类专属按钮行.
-        // 未完工时整个区域隐藏, 界面只留"雇佣建造" (显隐由 BuildFlag 值同步驱动).
-        UIElement finishedArea = new UIElement();
-        finishedArea.layout(l -> l.flexDirection(FlexDirection.COLUMN).gapAll(6));
-
-        // 工业/农业专属: 显示当前工作范围 (NPC 活动区域, 设置工作范围界面写入)
+        // 工业/农业专属: 工作范围显示 (放在雇佣字段下面)
+        Label workRange = null;
         if ("工业".equals(categoryName) || "农业".equals(categoryName)) {
-            Label workRange = new Label();
+            workRange = new Label();
             workRange.bind(DataBindingBuilder.componentS2C(() -> {
                 BlockPos a = null, b = null;
                 if (be instanceof industry_block_entity i) {
@@ -226,8 +221,16 @@ public final class building_ui {
                 }
                 return Component.literal("工作范围：" + a.toShortString() + " ~ " + b.toShortString());
             }).build());
-            finishedArea.addChild(workRange);
         }
+
+        root.addChildren(title, buildName, state, completion, builder, employ);
+        if (workRange != null) root.addChild(workRange);
+        root.addChildren(resident, boxLabel);
+
+        // 完工后才显示的区域: 显示范围/拆除行 + 分类专属按钮行.
+        // 未完工时整个区域隐藏, 界面只留"雇佣建造" (显隐由 BuildFlag 值同步驱动).
+        UIElement finishedArea = new UIElement();
+        finishedArea.layout(l -> l.flexDirection(FlexDirection.COLUMN).gapAll(6));
 
         root.addChild(buttons);
 
@@ -299,11 +302,11 @@ public final class building_ui {
                 String n = r.get_resident_name();
                 return Component.literal("住户：" + (n == null || n.isEmpty() ? "空" : n));
             }).build());
-            resident.setVisible(true);
+            resident.setDisplay(true);
 
             // 有人住 → 锁「分配住宅」(有人住状态下按钮文案换成"已有人住", 点击被吞掉)
             Label resFlag = new Label();
-            resFlag.setVisible(false);
+            resFlag.setDisplay(false);
             resFlag.bind(DataBindingBuilder.componentS2C(() -> {
                 boolean occupied = be instanceof residence_block_entity r
                         && r.get_resident_name() != null && !r.get_resident_name().isEmpty();
@@ -327,9 +330,13 @@ public final class building_ui {
             btnWork.setText("设置工作范围");
             btnWork.layout(l -> l.width(84).height(18));
             btnWork.setOnServerClick(e -> {
-                if (holder.player instanceof ServerPlayer sp) {
-                    work_range_ui.open(sp, be.getBlockPos());
-                }
+                if (!(holder.player instanceof ServerPlayer sp)) return;
+                // 直达选区: 关界面进世界选点, ALT 确认保存 (不再有单独的设置界面)
+                tool_.start_xuanqu(sp, be.getBlockPos());
+                sp.displayClientMessage(Component.literal(
+                        "已进入选区模式：左键 = 第一个点，右键 = 第二个点（可对空气点击）；选完按 ALT 保存")
+                        .withStyle(ChatFormatting.GREEN), false);
+                sp.closeContainer();
             });
 
             Button btnWorker = new Button();
@@ -371,18 +378,18 @@ public final class building_ui {
         // 走值同步: 服务端把 isBuildFinished 交给 BuildFlag, 客户端收到后切换.
         // 打开瞬间先用客户端本地状态猜初始显隐 (一般正确; 过期时服务端首个同步包纠正).
         boolean finishedGuess = data != null && data.isBuildFinished();
-        buttons.setVisible(finishedGuess);
-        hireRow.setVisible(!finishedGuess);
-        finishedArea.setVisible(finishedGuess);
+        buttons.setDisplay(finishedGuess);
+        hireRow.setDisplay(!finishedGuess);
+        finishedArea.setDisplay(finishedGuess);
 
         BuildFlag buildFlag = new BuildFlag();
-        buildFlag.setVisible(false);
+        buildFlag.setDisplay(false);
         buildFlag.bind(DataBindingBuilder.boolS2C(() ->
                 data != null && data.isBuildFinished())
             .onRemoteSyncReceived(v -> {
-                buttons.setVisible(v);
-                hireRow.setVisible(!v);
-                finishedArea.setVisible(v);
+                buttons.setDisplay(v);
+                hireRow.setDisplay(!v);
+                finishedArea.setDisplay(v);
             })
             .build());
         root.addChild(buildFlag);

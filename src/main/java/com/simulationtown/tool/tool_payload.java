@@ -43,7 +43,7 @@ public class tool_payload {
         }
     }
 
-    /** C2S: ALT 键确认选区 (无字段, 服务端走 work_range_ui.SESSIONS 找管理方块). */
+    /** C2S: ALT 键确认选区 (无字段, 服务端走 tool_.manager_pos 找管理方块). */
     public record ConfirmSel() implements CustomPacketPayload {
         public static final Type<ConfirmSel> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath("simulation_town", "confirm_sel"));

@@ -232,9 +232,9 @@ public final class centerblock_GUI {
 
         // 两个隐藏 Label：文字分别是"有没有名字""是不是升级页"，回调里据此切显隐
         Label namedLabel = new Label();
-        namedLabel.setVisible(false);
+        namedLabel.setDisplay(false);
         Label pageLabel = new Label();
-        pageLabel.setVisible(false);
+        pageLabel.setDisplay(false);
 
         content.addChildren(title, hint, nameRow, rest, namedLabel, pageLabel);
 
@@ -303,9 +303,9 @@ public final class centerblock_GUI {
                             () -> Component.literal(center.town_name != null && center.name() ? "1" : "0"))
                     .onRemoteSyncReceived(c -> {
                         boolean ok = "1".equals(c.getString());
-                        nameRow.setVisible(!ok);
-                        sidebar.setVisible(ok);
-                        rest.setVisible(ok);
+                        nameRow.setDisplay(!ok);
+                        sidebar.setDisplay(ok);
+                        rest.setDisplay(ok);
                     }).build());
 
             // 页面切换: 服务端推 "页码"(概览) 或 "页码u"(升级页且未满级), 回调里统一切显隐 —
@@ -330,9 +330,9 @@ public final class centerblock_GUI {
             }).build());
         } else {
             // 拿不到方块实体（理论上不会发生）：只留命名界面，别让玩家点出事
-            nameRow.setVisible(true);
-            sidebar.setVisible(false);
-            rest.setVisible(false);
+            nameRow.setDisplay(true);
+            sidebar.setDisplay(false);
+            rest.setDisplay(false);
         }
 
         GuiTheme.apply(root);

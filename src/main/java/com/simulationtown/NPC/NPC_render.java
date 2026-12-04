@@ -2,6 +2,8 @@ package com.simulationtown.NPC;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.VillagerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
@@ -21,7 +23,7 @@ public class NPC_render {
     static void onRenderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(NPC_register.NPC.get(), ctx ->
                 new HumanoidMobRenderer<>(ctx,
-                        new HumanoidModel<>(ctx.bakeLayer(ModelLayers.ZOMBIE)),
+                        new PlayerModel<>(ctx.bakeLayer(ModelLayers.PLAYER),true),
                         0.5f) {
                     @Override
                     public ResourceLocation getTextureLocation(NPC entity) {

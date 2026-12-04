@@ -17,6 +17,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
@@ -213,6 +214,28 @@ public class tool_render {
                              float r, float g, float b, float a) {
         bb.addVertex(m, x0, y0, z0).setColor(r, g, b, a);
         bb.addVertex(m, x1, y1, z1).setColor(r, g, b, a);
+    }
+
+    // ==================== 空气选点 ====================
+
+    /**
+     * 鼠标按键事件: 选区模式中, 左键/右键点到空气 (MISS) 时把视线终点上报服务端当选点.
+     * 用 MouseButton.Pre 而不是 InteractionKeyMappingTriggered — 后者 1.21.1 对空气不可靠
+     * (旧预制附属验证过的做法). BLOCK/ENTITY 命中走服务端 LeftClickBlock/RightClickBlock, 这里不管.
+     */
+    @SubscribeEvent
+    public static void onMouseButton(InputEvent.MouseButton.Pre e) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.screen != null || !mode) return;
+        if (e.getAction() != GLFW.GLFW_PRESS) return;
+        int btn = e.getButton();
+        if (btn != GLFW.GLFW_MOUSE_BUTTON_LEFT && btn != GLFW.GLFW_MOUSE_BUTTON_RIGHT) return;
+        // 只处理空气 (MISS): 视线终点当选点; 上报服务端走和方块点击同一套逻辑
+        if (mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.MISS) return;
+        BlockPos p = BlockPos.containing(mc.hitResult.getLocation());
+        boolean left = btn == GLFW.GLFW_MOUSE_BUTTON_LEFT;
+        PacketDistributor.sendToServer(new tool_payload.SelectAir(p, left));
+        e.setCanceled(true);   // 选区模式下空气点击不做原版行为 (不放物品/不破坏)
     }
 
     // ==================== ALT 键确认选区 ====================

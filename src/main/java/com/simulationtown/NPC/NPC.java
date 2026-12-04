@@ -1,9 +1,6 @@
 package com.simulationtown.NPC;
 
-import com.simulationtown.AI.go_home_goal;
-import com.simulationtown.AI.kanshu_goal;
-import com.simulationtown.AI.pick_thing;
-import com.simulationtown.AI.shopper_goal;
+import com.simulationtown.AI.*;
 import com.simulationtown.GUI.npc_GUI;
 
 import com.simulationtown.residence.residence_block_entity;
@@ -20,11 +17,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.*;
 
-import net.minecraft.world.entity.ai.goal.PanicGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
@@ -51,9 +46,11 @@ public class NPC extends PathfinderMob {
 
         super(type, level);
         this.setCanPickUpLoot(true);
-        this.setPathfindingMalus(PathType.DOOR_WOOD_CLOSED, 0.0F);
-        this.setPathfindingMalus(PathType.WATER, 0.0F);
-        this.setPathfindingMalus(PathType.WATER_BORDER, 0.0F);
+        if (this.getNavigation() instanceof GroundPathNavigation gp) {
+            gp.setCanOpenDoors(true);   // 寻路器允许规划穿门
+            gp.setCanPassDoors(true);   // 允许穿过已开的门
+            gp.setCanFloat(true);       // 允许涉水/游泳
+        }
 
     }
     private static final EntityDataAccessor<Integer> DATA_SKIN =
@@ -97,6 +94,8 @@ public class NPC extends PathfinderMob {
         this.goalSelector.addGoal(3, new RandomStrollGoal(this, 1.0D));
         this.goalSelector.addGoal(1, new PanicGoal(this, 1.0D));
         this.goalSelector.addGoal(1,new shopper_goal(this));
+        this.goalSelector.addGoal(0,new OpenDoorGoal(this,true));
+        this.goalSelector.addGoal(1,new farmer_goal(this));
     }
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
@@ -238,6 +237,12 @@ public class NPC extends PathfinderMob {
 
     public String get_npc_state(){
         return this.entityData.get(NPC_STATE);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.updateSwingTime();
     }
 
 

@@ -487,11 +487,14 @@ public final class build_block_GUI {
                 int w = img.getWidth(), h = img.getHeight();
                 com.simulationtown.SimulationTown.LOGGER.info("[选包图标] 解码成功 {}x{}", w, h);
                 var dyn = new net.minecraft.client.renderer.texture.DynamicTexture(img);
+                dyn.upload();   // 必须: 构造不会自动上传 GPU, 不传就是未初始化纹理 → 花屏条纹
                 var rl = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
                         "simulation_town", "pack_icon_" + (iconSeq++));
                 net.minecraft.client.Minecraft.getInstance().getTextureManager().register(rl, dyn);
-                // 声明 sprite 区域 = 整张图 (不设的话 SpriteTexture 默认 0 区域会画不出来)
-                return com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture.of(rl).setSprite(0, 0, w, h);
+                // 不调 setSprite: DynamicTexture 没实现 ldlib2 的 ITextureSize (只注入了 SimpleTexture),
+                // getImageSize() 会退化成 1x1, setSprite 的像素坐标会算出 426 倍 UV → 花屏.
+                // spriteSize 留 (0,0) 时 UV 自动回落 0..1 全图 (旧预制附属验证过的用法).
+                return com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture.of(rl);
             } catch (Exception e) {
                 com.simulationtown.SimulationTown.LOGGER.warn("[选包图标] 解码/注册失败: {}", e.toString());
                 return null;

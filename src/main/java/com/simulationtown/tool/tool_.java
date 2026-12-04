@@ -23,6 +23,8 @@ import java.util.*;
 public  class tool_ {
     public static Map<UUID, BlockPos> pos1 =new HashMap<>();
     public static Map<UUID, BlockPos> pos2=new HashMap<>();
+    /** 选区模式中玩家的管理方块坐标 (ALT 确认时把两点写回这里指向的方块) */
+    public static Map<UUID, BlockPos> manager_pos = new HashMap<>();
     private static Set<UUID> player_xuanqu=new HashSet<>();
 
     public static void start_xuanqu(UUID uuid){
@@ -34,6 +36,12 @@ public  class tool_ {
     public static void start_xuanqu(ServerPlayer sp) {
         start_xuanqu(sp.getUUID());
         sendState(sp);
+    }
+
+    /** 进入选区模式 + 记住管理方块 (建筑界面「设置工作范围」直达入口, ALT 确认时用) */
+    public static void start_xuanqu(ServerPlayer sp, BlockPos managerPos) {
+        manager_pos.put(sp.getUUID(), managerPos);
+        start_xuanqu(sp);
     }
 
     /** 把当前选区状态 (模式 + 两点) 全量推给客户端 (tool_render 画线框用) */
@@ -49,15 +57,16 @@ public  class tool_ {
         if (!pos1.containsKey(id) || !pos2.containsKey(id)) return false;
         set_pos(level, managerPos, id, sp);   // 写入 + 清暂存两点
         player_xuanqu.remove(id);             // 退出选区模式
+        manager_pos.remove(id);               // 会话结束
         sendState(sp);                        // 通知客户端 (线框消失)
         return true;
     }
 
-    /** ALT 键确认选区 (C2S). 管理方块坐标从 work_range_ui.SESSIONS 取, 反馈走聊天栏 */
+    /** ALT 键确认选区 (C2S). 管理方块坐标从 manager_pos 取, 反馈走聊天栏 */
     public static void confirmFromKey(ServerPlayer sp) {
         UUID id = sp.getUUID();
         if (!jianyan(id)) return;
-        BlockPos mgr = com.simulationtown.GUI.work_range_ui.SESSIONS.get(id);
+        BlockPos mgr = manager_pos.get(id);
         if (mgr == null) {
             sp.displayClientMessage(Component.literal(
                     "没有待设置的建筑，从建筑界面重新进入").withStyle(net.minecraft.ChatFormatting.RED), false);
