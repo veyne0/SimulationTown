@@ -101,11 +101,11 @@ public class agriculture_block_entity extends BlockEntity implements BuildingDat
         this.a_block_count=tag.getInt("a_block_count");
         this.a_rotation_steps=tag.getInt("a_rotation_steps");
         if (tag.hasUUID("a_builder_UUID")) {
-            this.a_builder_UUID=tag.getUUID("a_builder_UUID");   // 旧存档没有此键时保持 null, 不炸
+            this.a_builder_UUID=tag.getUUID("a_builder_UUID");
         }
 
 
-        if(tag.contains("a_tonw_pos")){
+        if(tag.contains("a_town_pos")){
             this.a_town_pos=BlockPos.of(tag.getLong("a_town_pos"));
         }
         if(tag.contains("a_work_pos_first")){
