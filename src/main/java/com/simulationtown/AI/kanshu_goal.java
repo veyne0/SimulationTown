@@ -3,6 +3,8 @@ package com.simulationtown.AI;
 import com.simulationtown.NPC.NPC;
 import com.simulationtown.industry.industry_block_entity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -19,6 +21,8 @@ public class kanshu_goal extends Goal {
     public NPC npc;
     public BlockPos work_pos;
     public BlockPos pos;
+    public int wait_time =40;
+    public int time;
     public kanshu_goal(NPC npc){
         this.npc =npc ;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE,Goal.Flag.LOOK));
@@ -32,42 +36,53 @@ public class kanshu_goal extends Goal {
     }
     @Override
     public boolean canUse(){
-        if (this.npc.getJobSynced().equals("lumberjack")){
+        if (!this.npc.getJobSynced().equals("lumberjack")){
+            return false;
+        }
+        if(find_tree(npc.level())!=null){
+            this.work_pos=find_tree(npc.level());
             return true;
         }
         return false;
     }
     @Override
     public void start(){
-        if (find_tree(this.npc.level())!=null){
-            this.work_pos=find_tree(this.npc.level());
+        if (this.work_pos!=null){
             if(!npc.blockPosition().closerThan(work_pos, 4.5D)){
                 npc.getNavigation().moveTo(work_pos.getX(),work_pos.getY(), work_pos.getZ(), 1.0D);
-
             }
+        }
 
-            }
         }
     @Override
     public void tick(){
-        if (work_pos ==null) return;
+        if (work_pos ==null) {
+
+            return;
+        }
+
         npc.getLookControl().setLookAt(work_pos.getX(), work_pos.getY(), work_pos.getZ());
 
         if (npc.blockPosition().closerThan(work_pos, 4.5D)) {
             if (!npc.getNavigation().isDone()) {
                 npc.getNavigation().stop();
             }
-        if(!npc.level().isClientSide && npc.tickCount %20 ==0){
-            npc.swing(InteractionHand.MAIN_HAND);
+            if(!npc.level().isClientSide) {
+                if(npc.tickCount%10==0){
+                    npc.swing(InteractionHand.MAIN_HAND);
+                }
+                if (npc.level() instanceof ServerLevel serverLevel) {
+                    serverLevel.getChunkSource().broadcastAndSend(npc,
+                            new ClientboundAnimatePacket(npc, ClientboundAnimatePacket.SWING_MAIN_HAND));
+                }
 
-        }
+                time++;
+                if (time >= wait_time) {
 
-            if (npc.tickCount % 20 == 0) {
-
-
-                npc.level().destroyBlock(work_pos, true);
-
-                this.work_pos = null;
+                    npc.level().destroyBlock(work_pos, true);
+                    time = 0;
+                    this.work_pos = null;
+                }
             }
 
         }
@@ -75,7 +90,8 @@ public class kanshu_goal extends Goal {
     @Override
     public boolean canContinueToUse() {
         if(work_pos!=null){
-            return work_pos != null && !npc.getNavigation().isDone()|| npc.blockPosition().closerThan(work_pos, 4.5D);
+            return true;
+
         }
         return  false;
 
@@ -84,6 +100,7 @@ public class kanshu_goal extends Goal {
     public void stop() {
         this.work_pos = null;
         npc.getNavigation().stop();
+        time =0;
     }
 
     public BlockPos find_tree(Level level){
@@ -93,7 +110,7 @@ public class kanshu_goal extends Goal {
             if(be instanceof industry_block_entity ibe){
                 if(ibe.i_work_pos_first !=null && ibe.i_work_pos_end !=null){
                     for (BlockPos pos : BlockPos.betweenClosed(ibe.i_work_pos_first,ibe.i_work_pos_end)){
-                        if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(BlockTags.LOGS)|| npc.level().getBlockState(pos).is(BlockTags.LEAVES)) {
+                        if (level.isLoaded(pos) && npc.level().getBlockState(pos).is(BlockTags.LOGS)) {
 
                             return pos.immutable();
 
