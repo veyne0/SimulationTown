@@ -31,7 +31,7 @@ public class pick_thing extends Goal {
             npc.getNavigation().moveTo(targetItem, 1.0D);
 
             // 如果距离足够近（小于1.5格），触发捡起逻辑
-            if (npc.distanceToSqr(targetItem) < 2.25D) {
+            if (npc.distanceToSqr(targetItem) < 3.0D) {
                 npc.pickUpItem(targetItem); // 调用你上面重写的方法
             }
         }

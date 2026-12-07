@@ -62,6 +62,10 @@ public class listen_event {
                 if(e.getPlayer().getData(TOWN_CENTER)!=null){
                     be.settown(e.getPlayer().getData(TOWN_CENTER));
                 }
+                // 登记进未完工建筑列表 → 完成度<100% 期间持续显示黄色施工线框 (不要求已雇佣)
+                if (level instanceof net.minecraft.server.level.ServerLevel sl) {
+                    com.simulationtown.buildlib.npc.NpcBuildTask.bindOngoingBuilding(sl, pos.immutable());
+                }
 
                 if(level.getBlockEntity(pos) instanceof residence_block_entity rbe){
                     rbe.sava_r_GDP(0.0);

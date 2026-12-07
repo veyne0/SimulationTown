@@ -19,9 +19,9 @@ import static com.simulationtown.towncenter.consume.hasItem;
 import static com.simulationtown.towncenter.consume.xiaohao;
 
 public class centerBlockEntity extends BlockEntity {
-    public static int init_resident = 2;
+    public static int init_resident = 1;
     public static int max_resident=100;
-    public int now_max_resident;
+    public int now_max_resident=5;
     public int now_resident;
     private UUID player_UUID;
     public int level=1;
@@ -256,6 +256,10 @@ public class centerBlockEntity extends BlockEntity {
     public void save_now_resident(int nr){
        this.now_resident=nr;
        this.setChanged();
+    }
+    public void remove_now_resident(){
+        this.NPC_count--;
+        this.setChanged();
     }
     public boolean name() {
         if (this.town_name != null) {

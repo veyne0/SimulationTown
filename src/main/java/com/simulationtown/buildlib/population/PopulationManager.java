@@ -269,9 +269,9 @@ public final class PopulationManager {
             if (!(level.getBlockEntity(center) instanceof centerBlockEntity be)) continue;   // 区块未加载/中心已拆 → 跳过
             if (!popData.namedCenters.contains(centerPos)) continue;                         // 名字门槛: 未命名的镇不补 NPC
 
-            // 容量 = 小镇等级容量 (未升级按初始人数), 且不超过全镇人口上限
+            // 容量 = 小镇等级容量 (旧档没存过按一级容量 5 兜底), 且不超过全镇人口上限
             int capacity = Math.min(hardCap(),
-                be.now_max_resident > 0 ? be.now_max_resident : initialNpcCount());
+                be.now_max_resident > 0 ? be.now_max_resident : 5);
             int target = Math.min(be.resident_building_count, capacity);
             int current = be.NPC_count;
 
@@ -337,6 +337,7 @@ public final class PopulationManager {
         for (int i = 0; i < n; i++) {
             NPC spawned = NPC_spawn.spawnNPC(level, spawnPos, owner);
             if (spawned != null) {
+                spawned.town_pos = center.immutable();   // 刚来小镇就绑定镇中心 (归属/领地判定用)
                 ok++;
                 names.add(spawned.getName().getString());
             } else {

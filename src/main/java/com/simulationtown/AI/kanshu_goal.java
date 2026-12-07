@@ -49,7 +49,7 @@ public class kanshu_goal extends Goal {
     public void start(){
         if (this.work_pos!=null){
             if(!npc.blockPosition().closerThan(work_pos, 4.5D)){
-                npc.getNavigation().moveTo(work_pos.getX(),work_pos.getY(), work_pos.getZ(), 1.0D);
+                npc.getNavigation().moveTo(work_pos.getX(),work_pos.getY(), work_pos.getZ(), 3.0D);
             }
         }
 
@@ -85,6 +85,10 @@ public class kanshu_goal extends Goal {
                 }
             }
 
+        }else{
+            if(npc.getNavigation().isDone()){
+                npc.getNavigation().moveTo(work_pos.getX(),work_pos.getY(),work_pos.getZ(),3D);
+            }
         }
     }
     @Override

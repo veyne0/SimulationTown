@@ -126,6 +126,17 @@ public final class centerblock_GUI {
             levelLabel.setText("等级：--");
         }
 
+        // ---- 居民行：当前居民量 / 当前最大居民量 (概览页) ----
+        Label popLabel = new Label();
+        popLabel.layout(l -> l.height(12));
+        if (center != null) {
+            // NPC_count 由人口系统累加; now_max_resident 未升级=5, 升级后按等级覆盖
+            popLabel.bind(DataBindingBuilder.componentS2C(
+                    () -> Component.literal("居民：" + center.NPC_count + " / " + center.now_max_resident)).build());
+        } else {
+            popLabel.setText("居民：--");
+        }
+
         // ---- 升级页专用内容：标题 / 材料行(物品图标+文字) / 经济行 ----
         // 显隐全部由文件末尾的 pageLabel 绑定控制 (只有停在升级页且未满级时才显示)
         Label upgradeTitle = new Label();
@@ -228,7 +239,7 @@ public final class centerblock_GUI {
 
         UIElement rest = new UIElement();
         rest.layout(l -> l.flexDirection(FlexDirection.COLUMN).flexGrow(1).gapAll(6));
-        rest.addChildren(levelLabel, upgradeTitle, upgradeRow, upgradeEco, upgradeCoeff, upgradeCoeff2, btnDoUpgrade);
+        rest.addChildren(levelLabel, popLabel, upgradeTitle, upgradeRow, upgradeEco, upgradeCoeff, upgradeCoeff2, btnDoUpgrade);
 
         // 两个隐藏 Label：文字分别是"有没有名字""是不是升级页"，回调里据此切显隐
         Label namedLabel = new Label();
@@ -321,6 +332,7 @@ public final class centerblock_GUI {
                 title.setDisplay(overview);         // 镇名标题: 只在概览页
                 hint.setDisplay(overview);          // 镇长行: 只在概览页
                 levelLabel.setDisplay(overview);    // 等级行: 只在概览页
+                popLabel.setDisplay(overview);      // 居民行: 只在概览页
                 upgradeTitle.setDisplay(upgrade);
                 upgradeRow.setDisplay(upgrade);
                 upgradeEco.setDisplay(upgrade);

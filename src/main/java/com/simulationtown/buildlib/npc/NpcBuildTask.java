@@ -367,7 +367,6 @@ public final class NpcBuildTask {
     // ==================== 每 tick 驱动 ====================
 
     private static int boundsSyncTimer = 0;   // 未完工范围线框的推送计时 (每 20 tick)
-    private static boolean boundsWasEmpty = true;
 
     /**
      * 服务器关闭时清空内存任务表.
@@ -403,28 +402,67 @@ public final class NpcBuildTask {
         }
     }
 
-    /** 把施工中建筑的全量包围盒列表推给在线玩家 (按维度过滤; 全空时发一次空列表清掉客户端残留) */
+    /**
+     * 把"未完工建筑"的全量包围盒列表推给在线玩家 (按维度过滤).
+     * 数据源 = 已登记的管理方块 (bindOngoingBuilding 登记, 维度 SavedData 持久化):
+     * 只要绑定过蓝图且未完工就显示黄色线框, 不要求已雇佣; 完工/拆除后自动消失.
+     */
     private static void syncOngoingBounds(net.minecraft.server.MinecraftServer server) {
         if (server == null) return;
-        if (TASKS.isEmpty()) {
-            if (!boundsWasEmpty) {
-                boundsWasEmpty = true;
-                net.neoforged.neoforge.network.PacketDistributor.sendToAllPlayers(
-                    new com.buildlib.network.OngoingBoundsPayload(List.of()));
-            }
-            return;
-        }
-        boundsWasEmpty = false;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!(player.level() instanceof ServerLevel sl)) continue;
             List<BoundingBox> boxes = new ArrayList<>();
-            for (NpcBuildTask task : TASKS.values()) {
-                if (task.level.dimension() != player.level().dimension()) continue;
-                BoundingBox b = task.building.getBuildingBounds();
-                if (b != null) boxes.add(b);
+            for (Long l : OngoingData.get(sl).positions) {
+                BlockPos p = BlockPos.of(l);
+                if (!sl.isLoaded(p)) continue;   // 区块没加载: 跳过, 别触发同步加载
+                if (sl.getBlockEntity(p) instanceof BuildingData d) {
+                    String id = d.getBuildingId();
+                    if (id == null || id.isEmpty()) continue;   // 蓝图解绑 (拆除) → 不再显示
+                    if (d.isBuildFinished()) continue;          // 完工 → 不再显示
+                    BoundingBox b = d.getBuildingBounds();
+                    if (b != null) boxes.add(b);
+                }
             }
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                 player, new com.buildlib.network.OngoingBoundsPayload(boxes));
         }
+    }
+
+    // ==================== 未完工建筑登记 (持续施工线框的数据源) ====================
+
+    /** 已绑定蓝图的管理方块坐标 (每维度 SavedData "simulation_town_ongoing", 重启不丢) */
+    public static final class OngoingData extends net.minecraft.world.level.saveddata.SavedData {
+        public final Set<Long> positions = new java.util.HashSet<>();
+
+        public static OngoingData load(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+            OngoingData d = new OngoingData();
+            for (long v : tag.getLongArray("positions")) d.positions.add(v);
+            return d;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+            tag.putLongArray("positions", positions.stream().mapToLong(Long::longValue).toArray());
+            return tag;
+        }
+
+        public static OngoingData get(ServerLevel level) {
+            return level.getDataStorage().computeIfAbsent(
+                new net.minecraft.world.level.saveddata.SavedData.Factory<>(OngoingData::new, OngoingData::load, null),
+                "simulation_town_ongoing");
+        }
+    }
+
+    /** 蓝图绑定写入时登记 (listen_event.onBuildDone 调用); 重复登记无害 */
+    public static void bindOngoingBuilding(ServerLevel level, BlockPos pos) {
+        var d = OngoingData.get(level);
+        if (d.positions.add(pos.asLong())) d.setDirty();
+    }
+
+    /** 拆除/解绑时移除 (building_ui 拆除回调调用); 没登记过无害 */
+    public static void unbindOngoingBuilding(ServerLevel level, BlockPos pos) {
+        var d = OngoingData.get(level);
+        if (d.positions.remove(pos.asLong())) d.setDirty();
     }
 
     private void tick(ServerLevel level, NPC npc) {
@@ -621,6 +659,9 @@ public final class NpcBuildTask {
         // 泥土 / 滴水石块
         net.minecraft.world.level.block.Blocks.DIRT,
         net.minecraft.world.level.block.Blocks.DRIPSTONE_BLOCK,
+        // 土径 / 耕地 (地形类, NPC 凭空放置, 不要求玩家喂)
+        net.minecraft.world.level.block.Blocks.DIRT_PATH,
+        net.minecraft.world.level.block.Blocks.FARMLAND,
         // 泥砖系 (小屋常用)
         net.minecraft.world.level.block.Blocks.MUD_BRICKS,
         net.minecraft.world.level.block.Blocks.MUD_BRICK_STAIRS,
@@ -885,17 +926,38 @@ public final class NpcBuildTask {
             : new ItemStack(target.getBlock().asItem()).getHoverName().getString();
     }
 
-    /** 类需求在提示里列的例子: "橡木木板、云杉木板等任意一种"; 精确物品返回 "" */
+    /** 类需求提示优先列举的常见方块: 石头系先报"圆石、石头", 别报裂纹磨制黑石砖这种生僻货 */
+    private static final List<net.minecraft.world.level.block.Block> EXAMPLE_PREF = List.of(
+        net.minecraft.world.level.block.Blocks.COBBLESTONE, net.minecraft.world.level.block.Blocks.STONE,
+        net.minecraft.world.level.block.Blocks.OAK_PLANKS, net.minecraft.world.level.block.Blocks.OAK_LOG,
+        net.minecraft.world.level.block.Blocks.SANDSTONE, net.minecraft.world.level.block.Blocks.QUARTZ_BLOCK,
+        net.minecraft.world.level.block.Blocks.NETHER_BRICKS, net.minecraft.world.level.block.Blocks.PRISMARINE,
+        net.minecraft.world.level.block.Blocks.PURPUR_BLOCK
+    );
+
+    /** 类需求在提示里列的例子: "圆石、石头等任意一种"; 精确物品返回 "" */
     private static String needExamples(BlockState target) {
         MatClass cls = matchClass(target);
         if (cls == null) return "";
-        StringBuilder sb = new StringBuilder("（");
-        int n = 0;
+        List<Item> picks = new ArrayList<>();
+        // 先挑常见方块 (且属于该类)
+        for (Block b : EXAMPLE_PREF) {
+            Item it = b.asItem();
+            if (it != Items.AIR && cls.items().contains(it) && !picks.contains(it)) {
+                picks.add(it);
+                if (picks.size() == 3) break;
+            }
+        }
+        // 不够 3 个再按类内原顺序补齐
         for (Item it : cls.items()) {
-            if (n == 3) break;
-            if (n > 0) sb.append("、");
-            sb.append(new ItemStack(it).getHoverName().getString());
-            n++;
+            if (picks.size() == 3) break;
+            if (!picks.contains(it)) picks.add(it);
+        }
+        if (picks.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder("（");
+        for (int i = 0; i < picks.size(); i++) {
+            if (i > 0) sb.append("、");
+            sb.append(new ItemStack(picks.get(i)).getHoverName().getString());
         }
         sb.append("等任意一种）");
         return sb.toString();

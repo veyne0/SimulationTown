@@ -21,7 +21,7 @@ public class farmer_goal extends Goal {
     BlockPos w_pos;
     BlockPos f_pos;
     int f_time;
-    int f_wait_time=40;
+    int f_wait_time=20;
 
     public farmer_goal(NPC npc) {
         this.npc = npc;

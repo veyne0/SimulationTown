@@ -92,6 +92,21 @@ public final class building_ui {
             return Component.literal("雇佣：" + (n == null || n.isEmpty() ? "无" : n));
         }).build());
 
+        // 所属小镇: 管理方块存的 *_town_pos → 镇中心 BE 的 town_name (服务端解析推给客户端)
+        Label town = new Label();
+        town.bind(DataBindingBuilder.componentS2C(() -> {
+            BlockPos tp = null;
+            if (be instanceof agriculture_block_entity a) tp = a.a_town_pos;
+            else if (be instanceof residence_block_entity r) tp = r.r_town_pos;
+            else if (be instanceof industry_block_entity i) tp = i.i_town_pos;
+            else if (be instanceof special_block_entity s) tp = s.s_town_pos;
+            if (tp == null) return Component.literal("所属小镇：无");
+            BlockEntity c = be.getLevel().getBlockEntity(tp);
+            String name = c instanceof centerBlockEntity cb
+                    && cb.town_name != null && !cb.town_name.isEmpty() ? cb.town_name : "未知";
+            return Component.literal("所属小镇：" + name);
+        }).build());
+
         // 住宅专属: 住户名 (服务端读 resident_name 推给客户端; 其他分类不绑定, 保持隐藏)
         Label resident = new Label();
         resident.setDisplay(false);   // 必须: setDisplay 才退出布局, setVisible 占位会叠空行把底行挤出去
@@ -142,6 +157,8 @@ public final class building_ui {
             }
             demolishArmed[0] = false;
             BuildLibApi.demolishBuilding(level, b);
+            // 从未完工线框登记表移除, 黄色施工线框随即消失
+            com.simulationtown.buildlib.npc.NpcBuildTask.unbindOngoingBuilding(level, be.getBlockPos());
             // 方块被拆掉了，数据也得跟着归零，否则界面上还显示"已完成"
             data.setBuildingId("");
             data.setBuildingBounds(null);
@@ -223,7 +240,7 @@ public final class building_ui {
             }).build());
         }
 
-        root.addChildren(title, buildName, state, completion, builder, employ);
+        root.addChildren(title, buildName, state, completion, builder, employ, town);
         if (workRange != null) root.addChild(workRange);
         root.addChildren(resident, boxLabel);
 

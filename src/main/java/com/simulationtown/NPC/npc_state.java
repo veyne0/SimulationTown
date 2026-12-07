@@ -1,8 +1,14 @@
 package com.simulationtown.NPC;
 
+import com.simulationtown.towncenter.centerBlockEntity;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
@@ -33,4 +39,24 @@ public class npc_state {
 
         }
     }
+    @SubscribeEvent
+    public static void onLivingDeath(LivingDeathEvent event){
+        if(event.getEntity() instanceof NPC npc&& npc.level() instanceof ServerLevel serverLevel){
+            var source=event.getSource();
+            String reason = source.getLocalizedDeathMessage(npc).getString();
+            for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()){
+                player.sendSystemMessage(Component.literal(reason));
+            }
+            if(npc.get_npc_town_pos()!=null){
+                BlockEntity be =npc.level().getBlockEntity(npc.get_npc_town_pos());
+                if(be instanceof centerBlockEntity cbe){
+                    cbe.remove_now_resident();
+                }
+            }
+
+
+
+        }
+    }
+
 }

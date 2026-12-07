@@ -40,6 +40,7 @@ public class NPC extends PathfinderMob {
     public int skinIndex = (int)(Math.random()*10);
     public BlockPos NPC_home;
     public BlockPos guanliblock_pos;
+    public BlockPos town_pos;
 
 
     public NPC(EntityType<? extends PathfinderMob> type, Level level) {
@@ -117,6 +118,9 @@ public class NPC extends PathfinderMob {
         if(this.guanliblock_pos!=null){
             tag.putLong("guanli",this.guanliblock_pos.asLong());
         }
+        if(this.town_pos!=null){
+            tag.putLong("town_pos",this.town_pos.asLong());
+        }
 
     }
 
@@ -142,6 +146,10 @@ public class NPC extends PathfinderMob {
         if(tag.contains("guanli")){
             this.guanliblock_pos=BlockPos.of(tag.getLong("guanli"));
         }
+        if(tag.contains("town_pos")){
+            this.town_pos=BlockPos.of(tag.getLong("town_pos"));
+        }
+
     }
 
     public int getSkinIndex() {
@@ -243,6 +251,12 @@ public class NPC extends PathfinderMob {
     public void tick() {
         super.tick();
         this.updateSwingTime();
+    }
+    public void set_npc_town_pos(BlockPos pos){
+        this.town_pos=pos;
+    }
+    public BlockPos get_npc_town_pos(){
+        return this.town_pos;
     }
 
 
