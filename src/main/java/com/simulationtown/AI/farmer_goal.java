@@ -4,10 +4,14 @@ import com.buildlib.BuildLib;
 import com.simulationtown.Agriculture.agriculture_block_entity;
 import com.simulationtown.NPC.NPC;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.behavior.HarvestFarmland;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -35,11 +39,13 @@ public class farmer_goal extends Goal {
             if (find_farmland() != null) {
                 this.f_pos = find_farmland();
                 return true;
+
             }
             if (find_crop() != null) {
                 this.w_pos = find_crop();
                 return true;
             }
+
         }
         return false;
     }
@@ -109,10 +115,11 @@ public class farmer_goal extends Goal {
 
     @Override
     public void tick() {
-        if (this.f_pos == null) {
-            this.f_pos = find_farmland();
+        if (this.f_pos == null&&this.w_pos==null) {
+            return;
         }
-        if (this.f_pos != null) {
+
+        if (this.w_pos==null&&this.f_pos != null) {
             f_time++;
             if (f_time >=f_wait_time) {
                 if (!npc.blockPosition().closerThan(f_pos, 1D)) {
@@ -122,6 +129,10 @@ public class farmer_goal extends Goal {
                     if (!npc.level().isClientSide && npc.tickCount % 10 == 0) {
                         npc.swing(InteractionHand.MAIN_HAND);
                     }
+                    if (npc.level() instanceof ServerLevel serverLevel) {
+                        serverLevel.getChunkSource().broadcastAndSend(npc,
+                                new ClientboundAnimatePacket(npc, ClientboundAnimatePacket.SWING_MAIN_HAND));
+                    }
 
 
                     npc.getLookControl().setLookAt(f_pos.getX(), f_pos.getY(), f_pos.getZ());
@@ -129,13 +140,13 @@ public class farmer_goal extends Goal {
                     remove_seed();
                     this.f_pos = null;
                     f_time=0;
-
                 }
 
-            }
-        }
 
-        if(this.w_pos!=null) {
+            }
+
+        }
+        if(this.f_pos==null&&this.w_pos!=null) {
             if(find_crop()!=null){
                 this.w_pos = find_crop();
                 npc.getLookControl().setLookAt(w_pos.getX(), w_pos.getY(), w_pos.getZ());
@@ -152,6 +163,10 @@ public class farmer_goal extends Goal {
                     if (!npc.level().isClientSide && npc.tickCount % 10 == 0) {
                         npc.swing(InteractionHand.MAIN_HAND);
                     }
+                    if (npc.level() instanceof ServerLevel serverLevel) {
+                        serverLevel.getChunkSource().broadcastAndSend(npc,
+                                new ClientboundAnimatePacket(npc, ClientboundAnimatePacket.SWING_MAIN_HAND));
+                    }
                     f_time++;
                     if (f_time >f_wait_time) {
                         if (npc.level().isClientSide) return;
@@ -163,6 +178,9 @@ public class farmer_goal extends Goal {
             }
 
         }
+
+
+
     }
 
 
@@ -213,14 +231,16 @@ public class farmer_goal extends Goal {
                 ItemStack is =npc.inventory.getItem(i);
                 if(!is.isEmpty()){
                     if (npc.inventory.getItem(i).is(Items.WHEAT_SEEDS)){
-                        System.out.println("find seed");
+
                         return  true;
                     }
                 }
             }
         }
 
+
         return false;
     }
+
 
 }

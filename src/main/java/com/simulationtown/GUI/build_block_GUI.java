@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** 建筑方块（蓝图列表 / 导入 / 预览）的界面。 */
 public final class build_block_GUI {
@@ -194,13 +195,22 @@ public final class build_block_GUI {
 
     // ---------------- 界面 ----------------
 
+    /** 记住每个玩家的选建筑状态, 重开界面时恢复: [0]=分类 [1]=页面模式(list/pack) */
+    private static final java.util.Map<UUID, String[]> LAST_STATE = new java.util.HashMap<>();
+    /** 记住每个玩家的页码, 重开界面时恢复: [0]=建筑列表页 [1]=选包页 */
+    private static final java.util.Map<UUID, int[]> LAST_PAGE = new java.util.HashMap<>();
+
     public static ModularUI create(BlockUIMenuType.BlockUIHolder holder) {
 
         // 当前选中的分类 + 页码 + 页面模式。按钮点击都发到服务端执行，所以状态以服务端为准；
         // 客户端要靠隐藏 Label 的绑定才知道现在选的是哪个分类（拼 nbt 路径用）。
-        final String[] selected = {CATEGORIES[0]};
-        final int[] page = {0};
-        final String[] mode = {"list"};   // list=建筑列表 / pack=选包页
+        // 状态按玩家记忆: 上次开到哪个分类/哪一页/哪个模式, 这次原样恢复。
+        final UUID pid = holder.player.getUUID();
+        final String[] lastState = LAST_STATE.computeIfAbsent(pid, k -> new String[]{CATEGORIES[0], "list"});
+        final int[] lastPage = LAST_PAGE.computeIfAbsent(pid, k -> new int[]{0, 0});
+        final String[] selected = {lastState[0]};
+        final int[] page = {Math.max(0, lastPage[0])};
+        final String[] mode = {lastState[1]};
 
         UIElement root = new UIElement();
         root.layout(l -> l.flexDirection(FlexDirection.ROW).width(320).height(196).paddingAll(6).gapAll(8));
@@ -218,6 +228,8 @@ public final class build_block_GUI {
             btn.setOnServerClick(e -> {
                 selected[0] = cat;
                 page[0] = 0;        // 换分类回到第一页
+                lastState[0] = cat;
+                lastPage[0] = 0;
             });
             sidebar.addChild(btn);
         }
@@ -232,7 +244,7 @@ public final class build_block_GUI {
         Button btnPack = new Button();
         btnPack.setText("选包");
         btnPack.layout(l -> l.widthPercent(100).height(15));
-        btnPack.setOnServerClick(e -> mode[0] = "pack");
+        btnPack.setOnServerClick(e -> { mode[0] = "pack"; lastState[1] = "pack"; });
         sidebar.addChild(btnPack);
 
         // ---------- 右：卡片列表（点卡片进预览）----------
@@ -338,7 +350,7 @@ public final class build_block_GUI {
         Button btnPrev = new Button();
         btnPrev.setText("<");
         btnPrev.layout(l -> l.width(20).height(14));
-        btnPrev.setOnServerClick(e -> page[0] = Math.max(0, page[0] - 1));
+        btnPrev.setOnServerClick(e -> { page[0] = Math.max(0, page[0] - 1); lastPage[0] = page[0]; });
 
         Label pageLabel = new Label();
         pageLabel.layout(l -> l.flexGrow(1).height(14));
@@ -348,7 +360,7 @@ public final class build_block_GUI {
         Button btnNext = new Button();
         btnNext.setText(">");
         btnNext.layout(l -> l.width(20).height(14));
-        btnNext.setOnServerClick(e -> page[0] = Math.min(pages(selected[0]) - 1, page[0] + 1));
+        btnNext.setOnServerClick(e -> { page[0] = Math.min(pages(selected[0]) - 1, page[0] + 1); lastPage[0] = page[0]; });
 
         footer.addChildren(btnPrev, pageLabel, btnNext);
         content.addChild(footer);
@@ -362,7 +374,7 @@ public final class build_block_GUI {
         packPage.setDisplay(false);
 
         final List<String> packs = com.simulationtown.building.BuildPackManager.listPacks();
-        final int[] packIdx = {0};
+        final int[] packIdx = {Math.max(0, Math.min(lastPage[1], Math.max(0, packs.size() - 1)))};
 
         // 包图标 (zip 内同名 png; 没有则占位灰框) — 客户端 applyPackIcon, 由底部隐藏同步 Label 触发
         UIElement packIcon = new UIElement();
@@ -381,11 +393,16 @@ public final class build_block_GUI {
         packAuthorL.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
                 packAt(packs, packIdx[0]) == null ? ""
                         : "作者：" + com.simulationtown.building.BuildPackManager.packMeta(packAt(packs, packIdx[0])).author())).build());
-        Label packDescL = new Label();
-        packDescL.layout(l -> l.height(24));
-        packDescL.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
-                packAt(packs, packIdx[0]) == null ? ""
-                        : "描述：" + com.simulationtown.building.BuildPackManager.packMeta(packAt(packs, packIdx[0])).description())).build());
+        // 描述: LDLib2 Label 不自动换行 → 拆 3 行, 由 packSync 收到同步时在客户端 setText
+        Label descL1 = new Label();
+        Label descL2 = new Label();
+        Label descL3 = new Label();
+        descL1.layout(l -> l.height(10));
+        descL2.layout(l -> l.height(10));
+        descL3.layout(l -> l.height(10));
+        descL1.setText("");
+        descL2.setText("");
+        descL3.setText("");
 
         Button btnSelect = new Button();
         btnSelect.setText("选择此包");
@@ -397,6 +414,7 @@ public final class build_block_GUI {
             com.simulationtown.building.BuildPackManager.setPack(name);
             cacheAt = 0L;          // 换包后重建列表
             mode[0] = "list";      // 回建筑列表
+            lastState[1] = "list";
         });
 
         // 分页 footer
@@ -405,7 +423,7 @@ public final class build_block_GUI {
         Button pPrev = new Button();
         pPrev.setText("<");
         pPrev.layout(l -> l.width(20).height(14));
-        pPrev.setOnServerClick(e -> packIdx[0] = Math.max(0, packIdx[0] - 1));
+        pPrev.setOnServerClick(e -> { packIdx[0] = Math.max(0, packIdx[0] - 1); lastPage[1] = packIdx[0]; });
         Label pPageL = new Label();
         pPageL.layout(l -> l.flexGrow(1).height(14));
         pPageL.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
@@ -414,11 +432,11 @@ public final class build_block_GUI {
         Button pNext = new Button();
         pNext.setText(">");
         pNext.layout(l -> l.width(20).height(14));
-        pNext.setOnServerClick(e -> packIdx[0] = Math.min(packs.size() - 1, packIdx[0] + 1));
+        pNext.setOnServerClick(e -> { packIdx[0] = Math.min(packs.size() - 1, packIdx[0] + 1); lastPage[1] = packIdx[0]; });
         Button pBack = new Button();
         pBack.setText("返回");
         pBack.layout(l -> l.width(34).height(14));
-        pBack.setOnServerClick(e -> mode[0] = "list");
+        pBack.setOnServerClick(e -> { mode[0] = "list"; lastState[1] = "list"; });
         packFooter.addChildren(pPrev, pPageL, pNext, pBack);
 
         // 隐藏同步 Label: 把当前页包名 (含"（当前）"标记) 推给客户端,
@@ -436,9 +454,19 @@ public final class build_block_GUI {
                     String name = cur ? s.substring(0, s.length() - "（当前）".length()) : s;
                     applyPackIcon(packIcon, name);
                     btnSelect.setText(cur ? "当前已选择此建筑包" : "选择此包");
+                    // 描述切行显示 (中文字算 2 个单位, 每行最多 52 单位 ≈ 26 个中文字, 超过 3 行截断加 …)
+                    String desc = "";
+                    if (!name.isEmpty()) {
+                        var meta = com.simulationtown.building.BuildPackManager.packMeta(name);
+                        if (meta != null && meta.description() != null) desc = meta.description();
+                    }
+                    List<String> lines = wrapText(desc, 52, 3);
+                    descL1.setText(!lines.isEmpty() ? lines.get(0) : "");
+                    descL2.setText(lines.size() > 1 ? lines.get(1) : "");
+                    descL3.setText(lines.size() > 2 ? lines.get(2) : "");
                 }).build());
 
-        packPage.addChildren(packIcon, packNameL, packAuthorL, packDescL, btnSelect, packFooter, packSync);
+        packPage.addChildren(packIcon, packNameL, packAuthorL, descL1, descL2, descL3, btnSelect, packFooter, packSync);
 
         // 页面显隐: mode 推给两端, 收到值时切换 (setDisplay = 不占布局, 和 centerblock 同款)
         Label modeLabel = new Label();
@@ -456,6 +484,35 @@ public final class build_block_GUI {
     }
 
     // ---------------- 选包页辅助 ----------------
+
+    /** 按显示宽度切行 (中文/全角字符算 2, 其余算 1); 超出 maxLines 的内容截断, 最后一行以 … 结尾 */
+    private static List<String> wrapText(String text, int width, int maxLines) {
+        List<String> out = new ArrayList<>();
+        if (text == null || text.isEmpty()) return out;
+        StringBuilder line = new StringBuilder();
+        int w = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            int cw = (ch > 255) ? 2 : 1;
+            if (w + cw > width) {
+                out.add(line.toString());
+                if (out.size() == maxLines) {
+                    // 行数用尽还有剩余 → 最后一行截一字换成 …
+                    if (i < text.length()) {
+                        String last = out.get(maxLines - 1);
+                        out.set(maxLines - 1, last.substring(0, Math.max(0, last.length() - 1)) + "…");
+                    }
+                    return out;
+                }
+                line.setLength(0);
+                w = 0;
+            }
+            line.append(ch);
+            w += cw;
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
+    }
 
     /** 第 idx 个包名 (越界/无包返回 null). */
     private static String packAt(List<String> packs, int idx) {

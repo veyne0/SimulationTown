@@ -21,7 +21,7 @@ public class kanshu_goal extends Goal {
     public NPC npc;
     public BlockPos work_pos;
     public BlockPos pos;
-    public int wait_time =40;
+    public int wait_time =20;
     public int time;
     public kanshu_goal(NPC npc){
         this.npc =npc ;

@@ -247,6 +247,15 @@ public class npc_inventory_gui {
             ItemSlot slot = new ItemSlot();
             slot.layout(l -> l.width(18).height(18));
             slot.bind(new EquipSlot(new NpcEquipmentContainer(npc), i));
+            // 主手(i=5)/副手(i=4): 屏蔽 shift 快速转移 (LDLib2 快移判定 = acceptQuickMove && mayPlace),
+            // 否则 shift 放建筑材料会先塞进手格; 手动拖放不受影响
+            if (i >= 4) {
+                slot.getSlotStyle().acceptQuickMove(false);
+                // LDLib2 的 acceptQuickMove 读 getComputed 样式缓存, 而该缓存只在客户端布局时解析;
+                // 快速转移判定跑在服务端 → 服务端读到的永远是初始值 true。
+                // 这里在服务端手动解析一次样式, 让 false 真正生效。
+                slot.getStyleBag().compute(0);
+            }
             slots.addChild(slot);
         }
         return col;
