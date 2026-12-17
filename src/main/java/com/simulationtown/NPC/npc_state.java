@@ -35,6 +35,19 @@ public class npc_state {
 
                 }
             }
+            if(npc.getJobSynced()!=null){
+                if(npc.getJobSynced().isEmpty()){
+                    if(npc.tickCount%1200==0){
+                        npc.set_hunger(npc.get_hunger()-1);
+
+                    }
+
+                }else{
+                    if(npc.tickCount%800==0){
+                        npc.set_hunger(npc.get_hunger()-1);
+                    }
+                }
+            }
 
 
         }
@@ -57,6 +70,7 @@ public class npc_state {
 
 
         }
+
     }
 
 }

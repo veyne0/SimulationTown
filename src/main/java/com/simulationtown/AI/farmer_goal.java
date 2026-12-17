@@ -99,6 +99,7 @@ public class farmer_goal extends Goal {
 
     @Override
     public void start() {
+
         if (w_pos != null&&f_pos==null) {
             if (!npc.blockPosition().closerThan(w_pos, 3.0D)) {
                 npc.getNavigation().moveTo(w_pos.getX(), w_pos.getY(), w_pos.getZ(), 1.0D);
@@ -231,14 +232,14 @@ public class farmer_goal extends Goal {
                 ItemStack is =npc.inventory.getItem(i);
                 if(!is.isEmpty()){
                     if (npc.inventory.getItem(i).is(Items.WHEAT_SEEDS)){
+                        npc.need="已满足工作需求";
 
                         return  true;
                     }
                 }
             }
         }
-
-
+        npc.need="需要小麦种子，才能工作";
         return false;
     }
 

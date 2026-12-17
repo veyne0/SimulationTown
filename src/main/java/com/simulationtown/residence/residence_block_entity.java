@@ -22,6 +22,8 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
 
     public UUID r_player_UUID;
 
+    public String r_building_Type;
+
     public BlockPos r_town_pos;
 
     /** 建造时的旋转步数 (0~3), NPC 重建/重建预览用 */
@@ -67,6 +69,9 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
         if(this.r_player_UUID!=null){
             tag.putUUID("r_player_UUID",this.r_player_UUID);
         }
+        if(this.r_building_Type!=null){
+            tag.putString("r_building_Type",this.r_building_Type);
+        }
 
     }
 
@@ -97,6 +102,9 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
         if(tag.contains("r_player_UUID")){
             this.r_player_UUID=tag.getUUID("r_player_UUID");
         }
+        if(tag.contains("r_building_Type")){
+            this.r_building_Type=tag.getString("r_building_Type");
+        }
 
     }
     public UUID r_get_builder_UUID(){
@@ -107,6 +115,10 @@ public class residence_block_entity extends BlockEntity implements BuildingData 
             this.r_builder_UUID=u3;
             this.setChanged();
         }
+    }
+    public void save_building_Type(String s){
+        this.r_building_Type=s;
+        this.setChanged();
     }
 
     public void setBuildingBounds(BoundingBox box) {

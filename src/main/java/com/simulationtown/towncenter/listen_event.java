@@ -54,6 +54,8 @@ public class listen_event {
             if (level.getBlockEntity(pos) instanceof BuildingData be) {
                 be.set_block_count(block_count);
                 be.setBuildingId(buildingId);
+                String bType = com.simulationtown.buildlib.api.NpcBuildApi.buildingTypeFor(buildingId);
+                be.save_building_Type(bType != null ? bType : "");
                 be.setBuildingBounds(box);
                 be.setRotationSteps(e.getRotationSteps());   // 旋转量持久化, NPC 重建用
                 be.setBuildFinished(false);
@@ -62,7 +64,7 @@ public class listen_event {
                 if(e.getPlayer().getData(TOWN_CENTER)!=null){
                     be.settown(e.getPlayer().getData(TOWN_CENTER));
                 }
-                // 登记进未完工建筑列表 → 完成度<100% 期间持续显示黄色施工线框 (不要求已雇佣)
+                // 登记进未完工建筑列表 → 完成度<100% 期间持续显示黄色施工线框
                 if (level instanceof net.minecraft.server.level.ServerLevel sl) {
                     com.simulationtown.buildlib.npc.NpcBuildTask.bindOngoingBuilding(sl, pos.immutable());
                 }

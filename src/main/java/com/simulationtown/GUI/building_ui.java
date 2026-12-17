@@ -161,6 +161,7 @@ public final class building_ui {
             com.simulationtown.buildlib.npc.NpcBuildTask.unbindOngoingBuilding(level, be.getBlockPos());
             // 方块被拆掉了，数据也得跟着归零，否则界面上还显示"已完成"
             data.setBuildingId("");
+            data.save_building_Type("");        // 建筑类型一并清空, 防止下次绑定读到旧类型
             data.setBuildingBounds(null);
             data.setBuildFinished(false);
             data.setCompletion(0.0);
@@ -389,6 +390,39 @@ public final class building_ui {
             workRow.addChildren(btnWork, btnWorker, fireButton(holder, be, data));
             finishedArea.addChild(workRow);
         }
+
+        // 餐厅专属: building_Type == "餐厅" 时显示, 点击把管理方块自己的坐标登记为餐厅位置
+        Button btnRestaurant = new Button();
+        btnRestaurant.setText("设置为餐厅");
+        btnRestaurant.layout(l -> l.width(84).height(18));
+        btnRestaurant.setOnServerClick(e -> {
+            if (!(holder.player instanceof ServerPlayer sp)) return;
+            NPC.set_Restaurant_pos(be.getBlockPos().immutable());
+            sp.displayClientMessage(Component.literal(
+                    "已把该管理方块的坐标设为餐厅位置，NPC 饿了会来这里吃饭")
+                    .withStyle(ChatFormatting.GREEN), false);
+        });
+        Label restFlag = new Label();
+        restFlag.setVisible(false);
+        restFlag.bind(DataBindingBuilder.componentS2C(() -> {
+            // 4 类管理方块的类型字段名不同, 逐个读 (public 字段)
+            String btype = be instanceof agriculture_block_entity a ? a.a_building_Type
+                    : be instanceof residence_block_entity r ? r.r_building_Type
+                    : be instanceof industry_block_entity i ? i.i_building_Type
+                    : be instanceof special_block_entity s ? s.s_building_Type : null;
+            if (!"餐厅".equals(btype)) return Component.literal("0");
+            BlockPos rp = NPC.get_Restaurant_pos();
+            return Component.literal(rp != null && rp.equals(be.getBlockPos()) ? "2" : "1");
+        }).onRemoteSyncReceived(c -> {
+            String v = c.getString();
+            btnRestaurant.setDisplay(!"0".equals(v));
+            btnRestaurant.setText("2".equals(v) ? "餐厅位置已设置" : "设置为餐厅");
+        }).build());
+        UIElement restRow = new UIElement();
+        restRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(18));
+        restRow.addChildren(btnRestaurant);
+        finishedArea.addChild(restRow);
+        root.addChild(restFlag);
 
         // ==================== 完工状态 → 显隐切换 ====================
         // 客户端 BE 的建筑数据没有同步通道 (控件树两端各自 build), 显隐不能在 create() 里写死;

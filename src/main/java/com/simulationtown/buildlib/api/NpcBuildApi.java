@@ -144,6 +144,16 @@ public final class NpcBuildApi {
     }
 
     /**
+     * 建筑类型 (如 {@code restaurant}), 用于按类型区分建筑而不是文件名.
+     * json 字段: {@code {"building_type": "restaurant"}}; 没有该字段返回 null.
+     */
+    public static String buildingTypeFor(String buildingId) {
+        com.google.gson.JsonObject obj = configFor(buildingId);
+        return obj != null && obj.has("building_type") && !obj.get("building_type").getAsString().isBlank()
+                ? obj.get("building_type").getAsString().trim() : null;
+    }
+
+    /**
      * 商店商品 (SHOPER 职业 NPC 的货架). 建筑伴生 json 的 goods 数组, 买一份收一个价:
      * <pre>{@code "goods": [ {"item": "minecraft:cod", "count": 3, "price": 0.4} ]}</pre>
      * count 缺省 1, price 缺省 0 (免费), item 无效则跳过并记日志; goods 缺失返回空列表.

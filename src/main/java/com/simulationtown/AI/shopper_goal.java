@@ -38,7 +38,7 @@ public class shopper_goal extends Goal {
     public void start() {
         if (get_pos(npc.level())==null)return;
 
-        npc.getNavigation().moveTo(get_pos(npc.level()).getX() + 0.5, get_pos(npc.level()).getY(), get_pos(npc.level()).getZ() + 0.5, 1.0D);
+        npc.getNavigation().moveTo(get_pos(npc.level()).getX() , get_pos(npc.level()).getY()+1, get_pos(npc.level()).getZ() + 0.5, 1.0D);
     }
     @Override
     public void stop() {
@@ -48,7 +48,7 @@ public class shopper_goal extends Goal {
     public void tick() {
         if(get_pos(npc.level())!=null){
             if(!npc.blockPosition().closerThan(get_pos(npc.level()),3.0D)&& npc.getNavigation().isDone()){
-                npc.getNavigation().moveTo(get_pos(npc.level()).getX() + 0.5, get_pos(npc.level()).getY(), get_pos(npc.level()).getZ() + 0.5, 1.0D);
+                npc.getNavigation().moveTo(get_pos(npc.level()).getX() , get_pos(npc.level()).getY()+1, get_pos(npc.level()).getZ() , 1.0D);
             }
         }
 

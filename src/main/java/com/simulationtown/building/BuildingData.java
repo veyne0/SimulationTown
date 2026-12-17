@@ -43,4 +43,5 @@ public interface BuildingData {
     void settown(BlockPos bp);
 
     void set_player_UUID(UUID ud);
+    void save_building_Type(String s);
 }

@@ -109,6 +109,57 @@ public class npc_GUI {
                 () -> Component.literal("职业：" + jobText(npc))).build());
         root.addChild(job);
 
+        // 工作需求（NPC.need 为 null = 无需求或非工作状态，不显示该行）
+        Label need = new Label();
+        need.layout(l -> l.height(11));
+        need.bind(DataBindingBuilder.componentS2C(
+                () -> npc == null || npc.need == null || npc.need.isEmpty()
+                        ? Component.literal("")
+                        : Component.literal("需求：" + npc.need)).build());
+        root.addChild(need);
+
+        // 饥饿值条: 原版 10 格鸡腿样式 (每格 2 点, 支持半格), 图标取自原版 gui 图集
+        UIElement hungerRow = new UIElement();
+        hungerRow.layout(l -> l.flexDirection(FlexDirection.ROW).height(12).gapAll(1));
+        root.addChild(hungerRow);
+        Label hungerL = new Label();
+        hungerL.layout(l -> l.width(34).height(11));
+        hungerL.bind(DataBindingBuilder.componentS2C(
+                () -> Component.literal("饥饿：")).build());
+        hungerRow.addChild(hungerL);
+        UIElement[] hungerIcons = new UIElement[10];
+        for (int i = 0; i < 10; i++) {
+            UIElement icon = new UIElement();
+            icon.layout(l -> l.width(10).height(10));
+            icon.style(s -> s.background(com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture
+                    .of("minecraft:hud/food_empty")));
+            hungerIcons[i] = icon;
+            hungerRow.addChild(icon);
+        }
+        // 实时刷新: 服务端把 10 格算成 F(满)/H(半)/E(空) 状态串推给客户端逐格换图标
+        Label hungerSync = new Label();
+        hungerSync.setVisible(false);
+        hungerSync.bind(DataBindingBuilder.componentS2C(() -> {
+            if (npc == null) return Component.literal("EEEEEEEEEE");
+            float h = Math.max(0f, Math.min(20f, npc.get_hunger()));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 10; i++) {
+                float v = h - i * 2f;
+                sb.append(v >= 1f ? 'F' : v > 0f ? 'H' : 'E');
+            }
+            return Component.literal(sb.toString());
+        }).onRemoteSyncReceived(c -> {
+            String s = c.getString();
+            for (int i = 0; i < 10 && i < s.length(); i++) {
+                char ch = s.charAt(i);
+                String sprite = ch == 'F' ? "minecraft:hud/food_full"
+                        : ch == 'H' ? "minecraft:hud/food_half" : "minecraft:hud/food_empty";
+                hungerIcons[i].style(st -> st.background(
+                        com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture.of(sprite)));
+            }
+        }).build());
+        hungerRow.addChild(hungerSync);
+
         // 住所: NPC_home 是否分配过 (null = 无家; 绑定 supplier 在服务端跑, 读裸字段是准的)
         Label home = new Label();
         home.layout(l -> l.height(11));

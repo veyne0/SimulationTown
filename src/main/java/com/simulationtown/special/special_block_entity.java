@@ -20,6 +20,8 @@ public class special_block_entity extends BlockEntity implements BuildingData {
 
     public UUID s_player_UUID;
 
+    public String s_building_Type;
+
     /** 建造时的旋转步数 (0~3), NPC 重建/重建预览用 */
     public int s_rotation_steps = 0;
 
@@ -54,6 +56,9 @@ public class special_block_entity extends BlockEntity implements BuildingData {
         if(this.s_player_UUID!=null){
             tag.putUUID("s_player_UUID",this.s_player_UUID);
         }
+        if(this.s_building_Type!=null){
+            tag.putString("s_building_Type",this.s_building_Type);
+        }
 
     }
 
@@ -77,6 +82,9 @@ public class special_block_entity extends BlockEntity implements BuildingData {
         if(tag.contains("s_player_UUID")){
             this.s_player_UUID=tag.getUUID("s_player_UUID");
         }
+        if(tag.contains("s_building_Type")){
+            this.s_building_Type=tag.getString("s_building_Type");
+        }
     }
 
     public UUID s_get_builder_UUID(){
@@ -87,6 +95,10 @@ public class special_block_entity extends BlockEntity implements BuildingData {
             this.s_builder_UUID=u4;
             this.setChanged();
         }
+    }
+    public void save_building_Type(String s){
+        this.s_building_Type=s;
+        this.setChanged();
     }
 
 

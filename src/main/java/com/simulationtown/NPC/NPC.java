@@ -6,7 +6,7 @@ import com.simulationtown.GUI.npc_GUI;
 import com.simulationtown.residence.residence_block_entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -26,7 +26,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.pathfinder.PathType;
+
 
 import static com.simulationtown.SimulationTown.TOWN_CENTER;
 
@@ -42,15 +42,20 @@ public class NPC extends PathfinderMob {
     public BlockPos guanliblock_pos;
     public BlockPos town_pos;
 
+    public String need;
+    public float hunger_level =20;
+
+    public static  BlockPos Restaurant_pos;
+
 
     public NPC(EntityType<? extends PathfinderMob> type, Level level) {
 
         super(type, level);
         this.setCanPickUpLoot(true);
         if (this.getNavigation() instanceof GroundPathNavigation gp) {
-            gp.setCanOpenDoors(true);   // 寻路器允许规划穿门
-            gp.setCanPassDoors(true);   // 允许穿过已开的门
-            gp.setCanFloat(true);       // 允许涉水/游泳
+            gp.setCanOpenDoors(true);
+            gp.setCanPassDoors(true);
+            gp.setCanFloat(true);
         }
 
     }
@@ -62,6 +67,7 @@ public class NPC extends PathfinderMob {
             SynchedEntityData.defineId(NPC.class, EntityDataSerializers.STRING);
 
     public static  final EntityDataAccessor<String> NPC_STATE=SynchedEntityData.defineId(NPC.class,EntityDataSerializers.STRING);
+    public static  final EntityDataAccessor<Float> Hunger_Level =SynchedEntityData.defineId(NPC.class,EntityDataSerializers.FLOAT);
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
@@ -69,6 +75,7 @@ public class NPC extends PathfinderMob {
         builder.define(DATA_SKIN, 0);
         builder.define(DATA_JOB, "");
         builder.define(NPC_STATE,"");
+        builder.define(Hunger_Level,this.hunger_level);
     }
 
     /** 设置皮肤并同步到客户端 (普通字段客户端拿不到, 必须走 entityData) */
@@ -97,6 +104,9 @@ public class NPC extends PathfinderMob {
         this.goalSelector.addGoal(1,new shopper_goal(this));
         this.goalSelector.addGoal(0,new OpenDoorGoal(this,true));
         this.goalSelector.addGoal(1,new farmer_goal(this));
+        this.goalSelector.addGoal(0,new eat_goal(this));
+
+
     }
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
@@ -121,6 +131,13 @@ public class NPC extends PathfinderMob {
         if(this.town_pos!=null){
             tag.putLong("town_pos",this.town_pos.asLong());
         }
+        if(this.need !=null){
+            tag.putString("need",this.need);
+        }
+        if(NPC.Restaurant_pos!=null){
+            tag.putLong("Restaurant_pos",NPC.Restaurant_pos.asLong());
+        }
+        tag.putFloat("hunger_level",this.hunger_level);
 
     }
 
@@ -136,6 +153,8 @@ public class NPC extends PathfinderMob {
         this.skinIndex=tag.getInt("skinindex");
         this.entityData.set(DATA_SKIN, this.skinIndex);   // 读档也要进 watcher, 客户端才知道
         this.entityData.set(DATA_JOB, this.job == null ? "" : this.job);
+        this.entityData.set(Hunger_Level,this.hunger_level);
+
         if(this.npc_state !=null){
             this.entityData.set(NPC_STATE,this.npc_state);
         }
@@ -149,6 +168,28 @@ public class NPC extends PathfinderMob {
         if(tag.contains("town_pos")){
             this.town_pos=BlockPos.of(tag.getLong("town_pos"));
         }
+        if(tag.contains("need")){
+            this.need=tag.getString("need");
+        }
+
+        if(tag.contains("Restaurant_pos")){
+            NPC.Restaurant_pos=BlockPos.of(tag.getLong("Restaurant_pos"));
+        }
+        if(tag.contains("hunger_level")){
+            this.hunger_level=tag.getFloat("hunger_level");
+        }
+
+    }
+    public static BlockPos get_Restaurant_pos(){
+        return  Restaurant_pos;
+    }
+    public static void  set_Restaurant_pos(BlockPos pos){
+          Restaurant_pos=pos;
+    }
+    public void set_hunger(float f){
+        f=Math.max(0f,f);
+        this.hunger_level=f;
+        this.entityData.set(Hunger_Level,f);
 
     }
 
@@ -160,6 +201,10 @@ public class NPC extends PathfinderMob {
     public String getJobSynced() {
         String j = this.entityData.get(DATA_JOB);
         return j == null ? "" : j;
+    }
+
+    public float get_hunger(){
+        return this.entityData.get(Hunger_Level);
     }
     public void set_NPC_state(){
         if(getJobSynced() !=null &&getJobSynced().isEmpty()){
