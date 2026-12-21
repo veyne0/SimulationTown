@@ -397,7 +397,17 @@ public final class building_ui {
         btnRestaurant.layout(l -> l.width(84).height(18));
         btnRestaurant.setOnServerClick(e -> {
             if (!(holder.player instanceof ServerPlayer sp)) return;
-            NPC.set_Restaurant_pos(be.getBlockPos().immutable());
+            BlockPos townOf = be instanceof agriculture_block_entity a ? a.a_town_pos
+                    : be instanceof residence_block_entity r ? r.r_town_pos
+                    : be instanceof industry_block_entity i ? i.i_town_pos
+                    : be instanceof special_block_entity s ? s.s_town_pos : null;
+            if (townOf == null || !(sp.level().getBlockEntity(townOf) instanceof centerBlockEntity ce)) {
+                sp.displayClientMessage(Component.literal("这个管理方块还没绑定小镇")
+                        .withStyle(ChatFormatting.RED), false);
+                return;
+            }
+            ce.Restaurant_pos = be.getBlockPos().immutable();
+            ce.setChanged();
             sp.displayClientMessage(Component.literal(
                     "已把该管理方块的坐标设为餐厅位置，NPC 饿了会来这里吃饭")
                     .withStyle(ChatFormatting.GREEN), false);
@@ -411,8 +421,15 @@ public final class building_ui {
                     : be instanceof industry_block_entity i ? i.i_building_Type
                     : be instanceof special_block_entity s ? s.s_building_Type : null;
             if (!"餐厅".equals(btype)) return Component.literal("0");
-            BlockPos rp = NPC.get_Restaurant_pos();
-            return Component.literal(rp != null && rp.equals(be.getBlockPos()) ? "2" : "1");
+            BlockPos townOf = be instanceof agriculture_block_entity a ? a.a_town_pos
+                    : be instanceof residence_block_entity r ? r.r_town_pos
+                    : be instanceof industry_block_entity i ? i.i_town_pos
+                    : be instanceof special_block_entity s ? s.s_town_pos : null;
+            BlockEntity tb = (townOf == null || be.getLevel() == null) ? null
+                    : be.getLevel().getBlockEntity(townOf);
+            boolean set = tb instanceof centerBlockEntity ce
+                    && ce.Restaurant_pos != null && ce.Restaurant_pos.equals(be.getBlockPos());
+            return Component.literal(set ? "2" : "1");
         }).onRemoteSyncReceived(c -> {
             String v = c.getString();
             btnRestaurant.setDisplay(!"0".equals(v));

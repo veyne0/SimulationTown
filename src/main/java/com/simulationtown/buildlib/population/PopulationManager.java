@@ -269,6 +269,18 @@ public final class PopulationManager {
             if (!(level.getBlockEntity(center) instanceof centerBlockEntity be)) continue;   // 区块未加载/中心已拆 → 跳过
             if (!popData.namedCenters.contains(centerPos)) continue;                         // 名字门槛: 未命名的镇不补 NPC
 
+            // 旧档回填: town_pos 是后加字段, 老居民为 null → 在线镇长在时按名单补齐 (吃饭/领地判定都依赖它)
+            ServerPlayer backfillOwner = level.getServer().getPlayerList().getPlayer(be.getUUID());
+            if (backfillOwner != null) {
+                for (String name : centerBlockEntity.get_all_NPC_name(backfillOwner)) {
+                    java.util.UUID uuid = centerBlockEntity.get_all_NPC_uuid(backfillOwner, name);
+                    if (uuid != null && level.getEntity(uuid) instanceof NPC npc && npc.town_pos == null) {
+                        npc.town_pos = center;
+                        BuildLib.LOGGER.info("{}回填: NPC {} town_pos → {}", LOG_TAG, name, center.toShortString());
+                    }
+                }
+            }
+
             // 容量 = 小镇等级容量 (旧档没存过按一级容量 5 兜底), 且不超过全镇人口上限
             int capacity = Math.min(hardCap(),
                 be.now_max_resident > 0 ? be.now_max_resident : 5);

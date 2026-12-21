@@ -108,10 +108,21 @@ public final class NpcBuildApi {
             String packPath = com.simulationtown.building.BuildPackManager.currentPack();
             if (packPath != null && !packPath.isBlank()) {
                 java.nio.file.Path zip = com.buildlib.structure.BuildingScanner.resolvePackPath(packPath);
-                if (zip == null) return null;
-                String text = com.buildlib.structure.BuildingScanner.readPackCompanion(zip, cat, name, ".json");
-                if (text == null) return null;
-                return com.google.gson.JsonParser.parseString(text).getAsJsonObject();
+                String text = zip == null ? null
+                        : com.buildlib.structure.BuildingScanner.readPackCompanion(zip, cat, name, ".json");
+                if (text != null) {
+                    return com.google.gson.JsonParser.parseString(text).getAsJsonObject();
+                }
+                // 当前包没有 → 扫描所有包兜底 (跨包建筑: 建了包A的建筑后切到包B, 仍可雇佣/读配置)
+                for (String pack : com.simulationtown.building.BuildPackManager.listPacks()) {
+                    if (pack.equals(packPath)) continue;
+                    java.nio.file.Path other = com.buildlib.structure.BuildingScanner.resolvePackPath(pack);
+                    if (other == null) continue;
+                    String t = com.buildlib.structure.BuildingScanner.readPackCompanion(other, cat, name, ".json");
+                    if (t != null) {
+                        return com.google.gson.JsonParser.parseString(t).getAsJsonObject();
+                    }
+                }
             }
             java.nio.file.Path json = com.buildlib.structure.BuildingScanner.companionFile(
                     new com.buildlib.structure.BuildingInfo(cat, name), ".json");
@@ -151,6 +162,27 @@ public final class NpcBuildApi {
         com.google.gson.JsonObject obj = configFor(buildingId);
         return obj != null && obj.has("building_type") && !obj.get("building_type").getAsString().isBlank()
                 ? obj.get("building_type").getAsString().trim() : null;
+    }
+
+    /**
+     * 未开工建筑的全量材料清单 (蓝图统计): 免扣材料/管理方块不计, 可互换类按类聚合, 数量降序.
+     * 按当前包解析; 当前包没有该建筑时跨包兜底 (和 {@link #configFor} 同口径), 最后试旧散装文件.
+     * 解析失败返回空列表.
+     */
+    public static java.util.List<MaterialNeed> blueprintMaterials(String buildingId) {
+        if (buildingId == null || buildingId.isEmpty()) return java.util.List.of();
+        String packPath = com.simulationtown.building.BuildPackManager.currentPack();
+        java.util.List<MaterialNeed> r = com.simulationtown.buildlib.npc.NpcBuildTask
+                .fullMaterialBill(buildingId, packPath);
+        if (!r.isEmpty()) return r;
+        if (packPath != null && !packPath.isBlank()) {
+            for (String pack : com.simulationtown.building.BuildPackManager.listPacks()) {
+                if (pack.equals(packPath)) continue;
+                r = com.simulationtown.buildlib.npc.NpcBuildTask.fullMaterialBill(buildingId, pack);
+                if (!r.isEmpty()) return r;
+            }
+        }
+        return com.simulationtown.buildlib.npc.NpcBuildTask.fullMaterialBill(buildingId, null);
     }
 
     /**

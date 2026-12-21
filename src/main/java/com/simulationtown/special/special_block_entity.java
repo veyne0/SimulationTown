@@ -22,6 +22,7 @@ public class special_block_entity extends BlockEntity implements BuildingData {
 
     public String s_building_Type;
 
+
     /** 建造时的旋转步数 (0~3), NPC 重建/重建预览用 */
     public int s_rotation_steps = 0;
 
@@ -59,6 +60,7 @@ public class special_block_entity extends BlockEntity implements BuildingData {
         if(this.s_building_Type!=null){
             tag.putString("s_building_Type",this.s_building_Type);
         }
+
 
     }
 

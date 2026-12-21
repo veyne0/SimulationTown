@@ -1,5 +1,6 @@
 package com.simulationtown.GUI;
 
+import com.lowdragmc.lowdraglib2.gui.factory.BlockUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.factory.PlayerUIMenuType;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.DataBindingBuilder;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -44,6 +45,12 @@ public class build_material_gui {
 
     /** 正在查看哪个 NPC 的材料单: playerUuid → npcUuid */
     private static final Map<UUID, UUID> WATCHING = new ConcurrentHashMap<>();
+    /** 蓝图模式 (未开工建筑, 建筑列表右键打开): playerUuid → buildingId */
+    private static final Map<UUID, String> BP_WATCHING = new ConcurrentHashMap<>();
+    /** 蓝图模式来源管理方块 (关闭时重开卡片界面用) */
+    private static final Map<UUID, net.minecraft.core.BlockPos> BP_SOURCE_POS = new ConcurrentHashMap<>();
+    /** 蓝图模式的清单缓存 (打开时算一次, 绑定刷新直接读, 避免每 tick 重解析蓝图) */
+    private static final Map<UUID, List<NpcBuildApi.MaterialNeed>> BP_BILL = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> PAGE = new ConcurrentHashMap<>();
 
     @SubscribeEvent
@@ -57,6 +64,22 @@ public class build_material_gui {
     public static boolean open(ServerPlayer sp, NPC npc) {
         if (npc == null || NpcBuildApi.buildingId(npc) == null) return false;
         WATCHING.put(sp.getUUID(), npc.getUUID());
+        BP_WATCHING.remove(sp.getUUID());
+        BP_BILL.remove(sp.getUUID());
+        PAGE.put(sp.getUUID(), 0);
+        PlayerUIMenuType.openUI(sp, UI_ID);
+        return true;
+    }
+
+    /** 蓝图材料清单 (未开工建筑, 建筑列表右键打开). 返回 false = 蓝图解析失败 */
+    public static boolean openBlueprint(ServerPlayer sp, String buildingId, net.minecraft.core.BlockPos sourcePos) {
+        if (buildingId == null || buildingId.isEmpty()) return false;
+        List<NpcBuildApi.MaterialNeed> bill = NpcBuildApi.blueprintMaterials(buildingId);
+        if (bill.isEmpty()) return false;   // 蓝图读不出来 → 不弹空界面
+        BP_WATCHING.put(sp.getUUID(), buildingId);
+        BP_BILL.put(sp.getUUID(), bill);
+        BP_SOURCE_POS.put(sp.getUUID(), sourcePos);
+        WATCHING.remove(sp.getUUID());
         PAGE.put(sp.getUUID(), 0);
         PlayerUIMenuType.openUI(sp, UI_ID);
         return true;
@@ -75,6 +98,8 @@ public class build_material_gui {
     }
 
     private static List<NpcBuildApi.MaterialNeed> needs(Player player) {
+        String bp = BP_WATCHING.get(player.getUUID());
+        if (bp != null) return BP_BILL.getOrDefault(player.getUUID(), List.of());
         NPC npc = target(player);
         return npc == null ? List.of() : NpcBuildApi.remainingMaterials(npc);
     }
@@ -87,10 +112,14 @@ public class build_material_gui {
         root.layout(l -> l.flexDirection(FlexDirection.COLUMN)
                 .width(248).height(196).paddingAll(8).gapAll(3));
 
-        // 标题: 建筑 + 进度
+        // 标题: 建筑 + 进度 (蓝图模式 = 未开工建筑的全量清单)
         Label title = new Label();
         title.layout(l -> l.height(13));
         title.bind(DataBindingBuilder.componentS2C(() -> {
+            String bp = BP_WATCHING.get(player.getUUID());
+            if (bp != null) {
+                return Component.literal("材料清单 — " + building_ui.shortName(bp) + "（蓝图）");
+            }
             NPC npc = target(player);
             String bid = npc == null ? null : NpcBuildApi.buildingId(npc);
             if (bid == null) return Component.literal("没有进行中的建造").withStyle(ChatFormatting.GRAY);
@@ -103,8 +132,13 @@ public class build_material_gui {
         // 说明行
         Label hint = new Label();
         hint.layout(l -> l.height(11));
-        hint.bind(DataBindingBuilder.componentS2C(() -> Component.literal(
-                "以下是到完工还缺的材料（装修类已免）").withStyle(ChatFormatting.GRAY)).build());
+        hint.bind(DataBindingBuilder.componentS2C(() -> {
+            boolean bp = BP_WATCHING.containsKey(player.getUUID());
+            return Component.literal(bp
+                            ? "建造该建筑需要的全部材料（装修类已免）"
+                            : "以下是到完工还缺的材料（装修类已免）")
+                    .withStyle(ChatFormatting.GRAY);
+        }).build());
         root.addChild(hint);
 
         // 材料 6 行: 图标 + 名字 ×剩余
@@ -180,9 +214,23 @@ public class build_material_gui {
         foot.addChild(next);
 
         Button close = new Button();
-        close.setText("关闭");
+        close.setText(BP_WATCHING.containsKey(player.getUUID()) ? "返回" : "关闭");
         close.layout(l -> l.width(48).height(16));
-        close.setOnClick(e -> player.closeContainer());
+        close.setOnServerClick(e -> {   // 必须服务端回调: 客户端的 player 不是 ServerPlayer, 返回逻辑走不到
+            if (player instanceof ServerPlayer sp) {
+                boolean bp = BP_WATCHING.containsKey(sp.getUUID());
+                net.minecraft.core.BlockPos src = BP_SOURCE_POS.get(sp.getUUID());
+                BP_WATCHING.remove(sp.getUUID());
+                BP_BILL.remove(sp.getUUID());
+                WATCHING.remove(sp.getUUID());
+                BP_SOURCE_POS.remove(sp.getUUID());
+                if (bp && src != null) {
+                    BlockUIMenuType.openUI(sp, src);   // 回到建筑卡片界面
+                    return;
+                }
+            }
+            player.closeContainer();
+        });
         foot.addChild(close);
 
         GuiTheme.apply(root);
@@ -206,6 +254,8 @@ public class build_material_gui {
 
         @Override
         public boolean isStillValid(Player player) {
+            // 蓝图模式: 清单是打开时的快照, 一直有效直到关闭
+            if (BP_WATCHING.containsKey(player.getUUID())) return true;
             NPC npc = target(player);
             return npc != null && npc.isAlive() && NpcBuildApi.buildingId(npc) != null
                     && npc.distanceToSqr(player) < 64.0D * 64.0D;

@@ -43,9 +43,9 @@ public class NPC extends PathfinderMob {
     public BlockPos town_pos;
 
     public String need;
-    public float hunger_level =20;
+    public float hunger_level ;
 
-    public static  BlockPos Restaurant_pos;
+
 
 
     public NPC(EntityType<? extends PathfinderMob> type, Level level) {
@@ -75,7 +75,7 @@ public class NPC extends PathfinderMob {
         builder.define(DATA_SKIN, 0);
         builder.define(DATA_JOB, "");
         builder.define(NPC_STATE,"");
-        builder.define(Hunger_Level,this.hunger_level);
+        builder.define(Hunger_Level,20.0f);
     }
 
     /** 设置皮肤并同步到客户端 (普通字段客户端拿不到, 必须走 entityData) */
@@ -134,9 +134,7 @@ public class NPC extends PathfinderMob {
         if(this.need !=null){
             tag.putString("need",this.need);
         }
-        if(NPC.Restaurant_pos!=null){
-            tag.putLong("Restaurant_pos",NPC.Restaurant_pos.asLong());
-        }
+
         tag.putFloat("hunger_level",this.hunger_level);
 
     }
@@ -153,7 +151,7 @@ public class NPC extends PathfinderMob {
         this.skinIndex=tag.getInt("skinindex");
         this.entityData.set(DATA_SKIN, this.skinIndex);   // 读档也要进 watcher, 客户端才知道
         this.entityData.set(DATA_JOB, this.job == null ? "" : this.job);
-        this.entityData.set(Hunger_Level,this.hunger_level);
+
 
         if(this.npc_state !=null){
             this.entityData.set(NPC_STATE,this.npc_state);
@@ -172,20 +170,13 @@ public class NPC extends PathfinderMob {
             this.need=tag.getString("need");
         }
 
-        if(tag.contains("Restaurant_pos")){
-            NPC.Restaurant_pos=BlockPos.of(tag.getLong("Restaurant_pos"));
-        }
         if(tag.contains("hunger_level")){
             this.hunger_level=tag.getFloat("hunger_level");
         }
+        this.entityData.set(Hunger_Level,this.hunger_level);
 
     }
-    public static BlockPos get_Restaurant_pos(){
-        return  Restaurant_pos;
-    }
-    public static void  set_Restaurant_pos(BlockPos pos){
-          Restaurant_pos=pos;
-    }
+
     public void set_hunger(float f){
         f=Math.max(0f,f);
         this.hunger_level=f;

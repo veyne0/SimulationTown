@@ -45,8 +45,10 @@ public class farmer_goal extends Goal {
                 this.w_pos = find_crop();
                 return true;
             }
+            if(!find_seed() &&npc.guanliblock_pos!=null){return  true;}
 
         }
+
         return false;
     }
 
@@ -110,6 +112,12 @@ public class farmer_goal extends Goal {
                 npc.getNavigation().moveTo(f_pos.getX(), f_pos.getY(), f_pos.getZ(), 1D);
             }
         }
+        if(!find_seed()){
+            if (!npc.blockPosition().closerThan(npc.guanliblock_pos, 1D)) {
+                npc.getNavigation().moveTo(npc.guanliblock_pos.getX(), npc.guanliblock_pos.getY(), npc.guanliblock_pos.getZ(), 1D);
+            }
+        }
+
 
 
     }

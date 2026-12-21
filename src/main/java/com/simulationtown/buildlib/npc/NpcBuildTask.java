@@ -304,6 +304,42 @@ public final class NpcBuildTask {
         return net.minecraft.world.item.Items.OAK_PLANKS;
     }
 
+    /**
+     * 未开工建筑的全量材料清单 (右键建筑卡片查看): 解析蓝图统计全部方块,
+     * 免扣材料/管理方块不计, 可互换类按类聚合 (口径与 {@link #remainingMaterials()} 一致), 数量降序.
+     * packPath = 建筑包 zip 路径; null = 旧散装文件. 解析失败返回空列表.
+     */
+    public static List<NpcBuildApi.MaterialNeed> fullMaterialBill(String buildingId, String packPath) {
+        List<BlockData> blocks = parseBuilding(buildingId, packPath);
+        if (blocks == null || blocks.isEmpty()) return List.of();
+        Map<String, NpcBuildApi.MaterialNeed> out = new java.util.LinkedHashMap<>();
+        for (BlockData b : blocks) {
+            BlockState state = b.state();
+            if (isFreeMaterial(state)) continue;
+            Item item = state.getBlock().asItem();
+            if (item == Items.AIR) continue;
+            MatClass cls = matchClass(state);
+            String key;
+            String group;
+            Item icon;
+            if (cls != null) {
+                key = "#" + cls.label;        // 类需求按类聚合
+                group = cls.label;
+                icon = firstItemOf(cls);
+            } else {
+                key = item.toString();
+                group = null;
+                icon = item;
+            }
+            NpcBuildApi.MaterialNeed old = out.get(key);
+            int count = (old == null ? 0 : old.count()) + 1;
+            out.put(key, new NpcBuildApi.MaterialNeed(icon, count, group));
+        }
+        List<NpcBuildApi.MaterialNeed> sorted = new ArrayList<>(out.values());
+        sorted.sort((a, b) -> b.count() - a.count());
+        return sorted;
+    }
+
     /** 建筑身份字符串 (如 "residence/house_a"), UI 显示用 */
     public String getBuildingId() {
         return building.getBuildingId();
@@ -662,6 +698,8 @@ public final class NpcBuildTask {
         // 土径 / 耕地 (地形类, NPC 凭空放置, 不要求玩家喂)
         net.minecraft.world.level.block.Blocks.DIRT_PATH,
         net.minecraft.world.level.block.Blocks.FARMLAND,
+        // 海晶灯 (装修照明类)
+        net.minecraft.world.level.block.Blocks.SEA_LANTERN,
         // 泥砖系 (小屋常用)
         net.minecraft.world.level.block.Blocks.MUD_BRICKS,
         net.minecraft.world.level.block.Blocks.MUD_BRICK_STAIRS,
@@ -908,15 +946,18 @@ public final class NpcBuildTask {
     }
 
     /**
-     * 免扣料判定: 管理方块 (建筑自带) + 免扣清单 + 花草/树叶/床 (原版 tag 覆盖全部颜色品种).
+     * 免扣料判定: 管理方块 (建筑自带) + 免扣清单 + 花草/树叶/床 (原版 tag 覆盖全部颜色品种) + 铜块系.
      * 这些方块 NPC 凭空放置, 不从背包扣, 材料清单里也不出现.
      */
     private static boolean isFreeMaterial(BlockState state) {
-        return isManagerBlock(state)
+        if (isManagerBlock(state)
             || FREE_BLOCKS.contains(state.getBlock())
             || state.is(BlockTags.FLOWERS)
             || state.is(BlockTags.LEAVES)
-            || state.is(BlockTags.BEDS);
+            || state.is(BlockTags.BEDS)) return true;
+        // 铜块系 (铜块/切制铜/氧化四阶段/涂蜡/楼梯/台阶/墙全套): 按 id 匹配, 矿石除外
+        String id = state.getBlock().getDescriptionId();   // 如 block.minecraft.cut_copper_stairs
+        return id.startsWith("block.minecraft.") && id.contains("copper") && !id.contains("ore");
     }
 
     /** 需求的可读名: 类 → "木板", 精确物品 → 物品名 */

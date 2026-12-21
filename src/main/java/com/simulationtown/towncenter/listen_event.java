@@ -11,6 +11,7 @@ import com.simulationtown.building.BuildingData;
 import com.simulationtown.building.build_bind;
 import com.simulationtown.industry.industry_block_entity;
 import com.simulationtown.residence.residence_block_entity;
+import com.simulationtown.special.special_block_entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -124,6 +125,17 @@ public class listen_event {
            }
 
         }
+        if (be instanceof special_block_entity sbe) {
+            if(cbe instanceof centerBlockEntity ce){
+                if(!sbe.get_s_player_UUID().equals(ce.getUUID())) return ;
+                if(sbe.s_building_Type.equals("餐厅")){
+                    ce.Restaurant_pos=sbe.getBindPos();
+
+                }
+            }
+
+        }
+
     }
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event){

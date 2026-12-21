@@ -43,13 +43,18 @@ public class kanshu_goal extends Goal {
             this.work_pos=find_tree(npc.level());
             return true;
         }
+        if(npc.guanliblock_pos!=null){return  true;}
         return false;
     }
     @Override
     public void start(){
         if (this.work_pos!=null){
             if(!npc.blockPosition().closerThan(work_pos, 4.5D)){
-                npc.getNavigation().moveTo(work_pos.getX(),work_pos.getY(), work_pos.getZ(), 3.0D);
+                npc.getNavigation().moveTo(work_pos.getX(),work_pos.getY(), work_pos.getZ(), 1.0D);
+            }
+        }else{
+            if(!npc.blockPosition().closerThan(npc.guanliblock_pos, 4.5D)){
+                npc.getNavigation().moveTo(npc.guanliblock_pos.getX(),npc.guanliblock_pos.getY()+0.5, npc.guanliblock_pos.getZ(), 1.0D);
             }
         }
 

@@ -30,6 +30,7 @@ public class centerBlockEntity extends BlockEntity {
     public String town_name;
     public int resident_building_count;
     public int NPC_count;
+    public BlockPos Restaurant_pos;
 
     public double GDP_coefficient;
 
@@ -101,6 +102,9 @@ public class centerBlockEntity extends BlockEntity {
        }
        tag.put("GDP_manager",lt);
        tag.putDouble("GDP_coefficient",this.GDP_coefficient);
+       if(this.Restaurant_pos!=null){
+           tag.putLong("Restaurant_pos",this.Restaurant_pos.asLong());
+       }
 
 
    }
@@ -129,6 +133,9 @@ public class centerBlockEntity extends BlockEntity {
             }
         }
         this.GDP_coefficient=tag.getDouble("GDP_coefficient");
+        if(tag.contains("Restaurant_pos")){
+            this.Restaurant_pos=BlockPos.of(tag.getLong("Restaurant_pos"));
+        }
 
 
     }

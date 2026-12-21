@@ -261,7 +261,7 @@ public final class build_block_GUI {
 
         Label hint = new Label();
         hint.layout(l -> l.height(10));
-        hint.bind(DataBindingBuilder.componentS2C(() -> Component.literal("点卡片进入放置预览")).build());
+        hint.bind(DataBindingBuilder.componentS2C(() -> Component.literal("左键卡片 = 放置预览，右键 = 查看材料")).build());
         content.addChild(hint);
 
         // 把「当前分类」推给客户端：绑定塞进一个隐藏 Label（SimpleBinding 的监听器初始不触发，所以走绑定）
@@ -317,6 +317,7 @@ public final class build_block_GUI {
 
                 // 点这一张 → 打开 buildlib 的幽灵方块预览（客户端事件，openPreview 是纯客户端 API）
                 card.addEventListener(UIEvents.CLICK, e -> {
+                    if (e.button != 0) return;   // 只处理左键; 右键走下面的服务端监听开材料清单
                     String n = cardName.getText().getString();
                     String cat = catLabel.getText().getString();
                     if (n.isEmpty() || cat.isEmpty()) return;
@@ -337,6 +338,16 @@ public final class build_block_GUI {
                     // 第 3 参数：管理方块，nbt 里没有它 → 客户端不开预览，服务端也拒绝建造
                     // 第 4 参数 managerOnly：只放管理方块（本体等玩家雇佣 NPC 逐块盖）
                     BuildLibApi.openPreviewNbt(tag, cat + "/" + n, required, true);
+                });
+
+                // 右键卡片 → 打开该建筑的蓝图材料清单（服务端监听）
+                card.addServerEventListener(UIEvents.MOUSE_DOWN, ev -> {
+                    if (ev.button != 1) return;   // 1 = 右键
+                    Entry bi = at(selected[0], page[0] * PAGE_SIZE + slot);
+                    if (bi == null) return;
+                    if (holder.player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                        build_material_gui.openBlueprint(sp, selected[0] + "/" + bi.name(), holder.pos);
+                    }
                 });
 
                 rowEl.addChild(card);
